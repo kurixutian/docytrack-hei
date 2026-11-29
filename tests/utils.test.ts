@@ -30,8 +30,8 @@ test("getStatusLabel maps statuses accurately", () => {
 });
 
 test("getStatusColor returns appropriate styling classes", () => {
-  assert.ok(getStatusColor("approved").includes("green"));
-  assert.ok(getStatusColor("rejected").includes("red"));
+  assert.ok(getStatusColor("approved").includes("bg-success"));
+  assert.ok(getStatusColor("rejected").includes("bg-destructive"));
 });
 
 test("getRoleLabel maps institutional roles", () => {

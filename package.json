@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "type-check": "tsc --noEmit",
-    "test": "node --import tsx --test tests/utils.test.ts",
+    "test": "node --no-deprecation --import tsx --test 'tests/*.test.ts'",
     "test:e2e": "playwright test",
     "test:ui": "playwright test --ui",
     "db:push": "supabase db push",
