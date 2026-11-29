@@ -23,6 +23,14 @@ const ALLOWED_EXTENSION_SET = new Set(
   ACCEPTED_ATTACHMENT_EXTENSIONS.split(",").map((ext) => ext.trim().toLowerCase())
 );
 
+const ALLOWED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]);
+
 function getFileExtension(fileName: string): string {
   const base = fileName.split(/[/\\]/).pop() || "";
   const lastDot = base.lastIndexOf(".");
@@ -55,6 +63,11 @@ export function validateAttachmentFiles(
     const ext = getFileExtension(file.name || "");
     if (!ALLOWED_EXTENSION_SET.has(ext)) {
       return `Unsupported file format for "${file.name}". Supported types: PDF, PNG, JPG, JPEG, DOC, DOCX.`;
+    }
+
+    const normalizedMime = typeof file.type === "string" ? file.type.trim().toLowerCase() : "";
+    if (normalizedMime.length > 0 && !ALLOWED_MIME_TYPES.has(normalizedMime)) {
+      return `Unsupported file type "${file.type?.trim()}" for "${file.name}". Supported types: PDF, PNG, JPG, JPEG, DOC, DOCX.`;
     }
   }
 

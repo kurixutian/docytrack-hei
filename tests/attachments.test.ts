@@ -19,17 +19,20 @@ import {
   removeLocalFiles,
 } from "../src/lib/supabase/localFileStore";
 
-test("validateAttachmentFiles accepts valid PDF/image/DOCX batches and rejects empty, oversized, bad-extension, or >5 files", () => {
+test("validateAttachmentFiles accepts valid PDF/image/DOCX batches and rejects empty, oversized, bad-extension, bad-MIME, or >5 files", () => {
   assert.equal(
     validateAttachmentFiles([
       { name: "inc-form.pdf", size: 120_000, type: "application/pdf" },
       { name: "grade-slip.JPG", size: 500_000, type: "image/jpeg" },
+      { name: "legacy.docx", size: 45_000, type: "" },
+      { name: "no-mime.doc", size: 30_000 },
     ]),
     null
   );
   assert.match(validateAttachmentFiles([{ name: "empty.pdf", size: 0, type: "application/pdf" }]) || "", /empty/i);
   assert.match(validateAttachmentFiles([{ name: "huge.pdf", size: 11 * 1024 * 1024, type: "application/pdf" }]) || "", /10 MB/i);
   assert.match(validateAttachmentFiles([{ name: "payload.exe", size: 1024, type: "application/octet-stream" }]) || "", /supported|type|format/i);
+  assert.match(validateAttachmentFiles([{ name: "payload.pdf", size: 1024, type: "text/html" }]) || "", /supported|type|format|mime/i);
   assert.match(
     validateAttachmentFiles(Array.from({ length: 6 }, (_, i) => ({ name: `f${i}.pdf`, size: 100, type: "application/pdf" }))) || "",
     /5 files/i
