@@ -15,18 +15,23 @@ import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, getStatusLabel, getStatusColor, generateTrackingNumber, generatePublicLookupToken, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { FileUploadField } from "@/components/FileUploadField";
+import {
+  ATTACHMENT_BUCKET,
+  buildAttachmentStoragePath,
+  resolveFileAccessUrl,
+  validateAttachmentFiles,
+} from "@/lib/attachments";
 import {
   FileText,
   Loader2,
   ArrowLeft,
   CheckCircle,
+  CheckCircle2,
   AlertCircle,
-  GraduationCap,
-  Mail,
+  Download,
+  ClipboardList,
   User,
-  Building2,
-  Calendar,
-  HelpCircle,
 } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -51,6 +56,25 @@ interface DocumentType {
   id: string;
   type_name: string;
   description: string | null;
+  requirements?: string[] | null;
+  requires_attachment?: boolean;
+  template_file_name?: string | null;
+  template_file_path?: string | null;
+}
+
+function resolveMimeType(file: File): string {
+  if (file.type && file.type.trim()) {
+    return file.type.trim();
+  }
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".doc")) return "application/msword";
+  if (lower.endsWith(".docx")) {
+    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  }
+  return "application/octet-stream";
 }
 
 interface Department {
@@ -74,7 +98,10 @@ export default function NewRequestPage() {
   const [documentTypes, setDocumentTypes] = useState<DocumentType[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [courses, setCourses] = useState<CourseOption[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [trackingNumber, setTrackingNumber] = useState("");
@@ -95,6 +122,9 @@ export default function NewRequestPage() {
     },
   });
 
+  const selectedDocTypeId = form.watch("document_type_id");
+  const selectedDocType = documentTypes.find((t) => t.id === selectedDocTypeId);
+
   useEffect(() => {
     fetchDocumentTypes();
     fetchDepartments();
@@ -108,7 +138,21 @@ export default function NewRequestPage() {
       .select("*")
       .eq("is_active", true)
       .order("type_name");
-    if (!error && data) setDocumentTypes(data);
+    if (!error && data) {
+      setDocumentTypes(
+        data.map((item) => ({
+          id: item.id,
+          type_name: item.type_name,
+          description: item.description,
+          requirements: Array.isArray(item.requirements)
+            ? item.requirements.filter((req): req is string => typeof req === "string")
+            : null,
+          requires_attachment: Boolean(item.requires_attachment),
+          template_file_name: item.template_file_name,
+          template_file_path: item.template_file_path,
+        }))
+      );
+    }
   };
 
   const fetchDepartments = async () => {
@@ -139,11 +183,52 @@ export default function NewRequestPage() {
     }
   };
 
-  const onSubmit = async (values: SubmissionForm) => {
-    setSubmitting(true);
+  const handleDownloadTemplate = async (filePath: string) => {
+    setTemplateError(null);
+    setDownloadingTemplate(true);
     try {
       const supabase = createClient();
-      
+      const url = await resolveFileAccessUrl(supabase, filePath, ATTACHMENT_BUCKET);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err: any) {
+      setTemplateError(
+        err?.message || "Unable to open the blank form template. Please try again."
+      );
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const onSubmit = async (values: SubmissionForm) => {
+    setAttachmentError(null);
+
+    const activeDocType = documentTypes.find((t) => t.id === values.document_type_id);
+    if (activeDocType?.requires_attachment && selectedFiles.length === 0) {
+      setAttachmentError(
+        "Please attach the required form or supporting document(s) before submitting."
+      );
+      return;
+    }
+
+    if (selectedFiles.length > 0) {
+      const fileValidationMessage = validateAttachmentFiles(selectedFiles);
+      if (fileValidationMessage) {
+        setAttachmentError(fileValidationMessage);
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    const uploadedPaths: string[] = [];
+    try {
+      const supabase = createClient();
+      const uploaderId =
+        profile?.id || (await supabase.auth.getUser()).data.user?.id || null;
+
+      if (selectedFiles.length > 0 && !uploaderId) {
+        throw new Error("Unable to verify your student session. Please sign in again.");
+      }
+
       // Get the default workflow for this document type
       const { data: docType } = await supabase
         .from("document_types")
@@ -167,6 +252,8 @@ export default function NewRequestPage() {
       // Generate tracking number and lookup token securely
       const trackingNo = generateTrackingNumber();
       const lookupToken = generatePublicLookupToken();
+      const trimmedPurpose = values.purpose.trim();
+      const trimmedAdditionalInfo = values.additional_info?.trim() || null;
 
       // Create document
       const { data: document, error: docError } = await supabase
@@ -181,6 +268,8 @@ export default function NewRequestPage() {
           program: values.program,
           year_level: values.year_level,
           document_type_id: values.document_type_id,
+          purpose: trimmedPurpose,
+          additional_info: trimmedAdditionalInfo,
           current_status: "submitted",
           current_department_id: values.department_id,
           workflow_template_id: docType.default_workflow_id,
@@ -192,6 +281,46 @@ export default function NewRequestPage() {
 
       if (docError) throw docError;
 
+      // Upload attachments and record metadata rows when present
+      if (selectedFiles.length > 0) {
+        const attachmentRows = [];
+        for (const file of selectedFiles) {
+          const storagePath = buildAttachmentStoragePath(document.id, file.name);
+          const mimeType = resolveMimeType(file);
+          const { error: uploadError } = await supabase.storage
+            .from(ATTACHMENT_BUCKET)
+            .upload(storagePath, file, { contentType: mimeType, upsert: false });
+
+          if (uploadError) {
+            throw new Error(
+              `Failed to upload "${file.name}": ${uploadError.message || "Storage error"}`
+            );
+          }
+
+          uploadedPaths.push(storagePath);
+          attachmentRows.push({
+            document_id: document.id,
+            uploaded_by: uploaderId,
+            uploader_role: "student" as const,
+            category: "submission" as const,
+            file_name: file.name,
+            file_path: storagePath,
+            file_size: file.size,
+            mime_type: mimeType,
+          });
+        }
+
+        const { error: attachInsertError } = await supabase
+          .from("document_attachments")
+          .insert(attachmentRows);
+
+        if (attachInsertError) {
+          throw new Error(
+            attachInsertError.message || "Failed to record uploaded attachment metadata."
+          );
+        }
+      }
+
       // Create initial log
       await supabase.from("document_logs").insert({
         document_id: document.id,
@@ -200,9 +329,9 @@ export default function NewRequestPage() {
         new_status: "submitted",
         origin_department_id: null,
         destination_department_id: values.department_id,
-        handled_by: profile?.id,
+        handled_by: uploaderId,
         internal_remarks: "Document submitted by student",
-        public_remarks: "Document submitted and awaiting department review",
+        public_remarks: `Submitted request: ${trimmedPurpose}`,
       });
 
       // Notify department chair
@@ -224,9 +353,14 @@ export default function NewRequestPage() {
         );
       }
 
+      setSelectedFiles([]);
       setTrackingNumber(trackingNo);
       setSuccess(true);
     } catch (err: any) {
+      if (uploadedPaths.length > 0) {
+        const supabase = createClient();
+        await supabase.storage.from(ATTACHMENT_BUCKET).remove(uploadedPaths).catch(() => {});
+      }
       form.setError("purpose", { message: err.message || "Failed to submit request. Please try again." });
     } finally {
       setSubmitting(false);
@@ -433,10 +567,14 @@ export default function NewRequestPage() {
                   <div className="space-y-2">
                     <Label htmlFor="document_type_id">Document Category *</Label>
                     <Select
-                      value={form.watch("document_type_id")}
-                      onValueChange={(v) => form.setValue("document_type_id", v)}
+                      value={selectedDocTypeId}
+                      onValueChange={(v) => {
+                        form.setValue("document_type_id", v, { shouldValidate: true });
+                        setAttachmentError(null);
+                        setTemplateError(null);
+                      }}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="document_type_id">
                         <SelectValue placeholder="Select document type" />
                       </SelectTrigger>
                       <SelectContent>
@@ -457,6 +595,126 @@ export default function NewRequestPage() {
                       <p className="text-sm text-destructive">{form.formState.errors.document_type_id.message}</p>
                     )}
                   </div>
+
+                  {selectedDocType && (
+                    <div
+                      aria-live="polite"
+                      className="w-full min-w-0 rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-3.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <ClipboardList className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                          <h4 className="text-sm font-semibold text-foreground">
+                            Requirements &amp; Blank Form
+                          </h4>
+                        </div>
+                        <Badge
+                          variant={selectedDocType.requires_attachment ? "warning" : "secondary"}
+                          className="shrink-0"
+                        >
+                          {selectedDocType.requires_attachment
+                            ? "Attachment Required"
+                            : "Optional Attachment"}
+                        </Badge>
+                      </div>
+
+                      {selectedDocType.description && (
+                        <p className="text-sm leading-relaxed text-foreground/85 break-words">
+                          {selectedDocType.description}
+                        </p>
+                      )}
+
+                      <div className="space-y-2">
+                        {(() => {
+                          const reqItems = Array.isArray(selectedDocType.requirements)
+                            ? selectedDocType.requirements.filter(
+                                (item): item is string =>
+                                  typeof item === "string" && item.trim().length > 0
+                              )
+                            : [];
+
+                          if (reqItems.length === 0) {
+                            return (
+                              <p className="text-sm text-foreground/80">
+                                No additional supporting documents required unless applicable.
+                              </p>
+                            );
+                          }
+
+                          return (
+                            <ul className="space-y-1.5">
+                              {reqItems.map((req, idx) => (
+                                <li
+                                  key={`${selectedDocType.id}-req-${idx}`}
+                                  className="flex min-w-0 items-start gap-2 text-sm text-foreground/90"
+                                >
+                                  <CheckCircle2
+                                    className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="min-w-0 flex-1 break-words">{req}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          );
+                        })()}
+                      </div>
+
+                      {selectedDocType.template_file_path && (
+                        <div className="space-y-2 pt-1">
+                          <div className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-background p-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                <FileText className="h-4 w-4" aria-hidden="true" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p
+                                  className="truncate text-sm font-medium text-foreground"
+                                  title={selectedDocType.template_file_name || "Blank Form"}
+                                >
+                                  {selectedDocType.template_file_name || "Blank Form"}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  Download, complete, and attach with your submission
+                                </p>
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={downloadingTemplate}
+                              onClick={() =>
+                                void handleDownloadTemplate(selectedDocType.template_file_path!)
+                              }
+                              className="w-full shrink-0 sm:w-auto"
+                            >
+                              {downloadingTemplate ? (
+                                <Loader2
+                                  className="mr-1.5 h-3.5 w-3.5 animate-spin"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                              Download Blank Form
+                            </Button>
+                          </div>
+
+                          {templateError && (
+                            <div
+                              role="alert"
+                              className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                            >
+                              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span className="min-w-0 break-words">{templateError}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="space-y-2">
                     <Label htmlFor="purpose">Purpose / Description *</Label>
                     <Textarea
@@ -479,12 +737,41 @@ export default function NewRequestPage() {
                       rows={3}
                     />
                   </div>
+
+                  <FileUploadField
+                    files={selectedFiles}
+                    onChange={(nextFiles) => {
+                      setSelectedFiles(nextFiles);
+                      if (nextFiles.length > 0) {
+                        setAttachmentError(null);
+                      }
+                    }}
+                    required={Boolean(selectedDocType?.requires_attachment)}
+                    label="Supporting Documents & Accomplished Form"
+                    helperText={
+                      selectedDocType?.requires_attachment
+                        ? "Required for this document category. Attach your accomplished form and supporting files."
+                        : "Optional: attach supporting documents if applicable to your request."
+                    }
+                    disabled={submitting}
+                    error={attachmentError}
+                  />
                 </div>
               </div>
 
               {/* Submit */}
-              <div className="flex gap-4 pt-4 border-t">
-                <Button type="submit" className="flex-1" disabled={submitting}>
+              <div className="flex flex-col-reverse sm:flex-row gap-3 pt-4 border-t">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => router.back()}
+                  disabled={submitting}
+                  className="w-full sm:w-auto"
+                >
+                  <ArrowLeft className="h-4 w-4 mr-2" />
+                  Cancel
+                </Button>
+                <Button type="submit" className="w-full sm:flex-1" disabled={submitting}>
                   {submitting ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin mr-2" />
@@ -496,10 +783,6 @@ export default function NewRequestPage() {
                       Submit Request
                     </>
                   )}
-                </Button>
-                <Button type="button" variant="outline" onClick={() => router.back()}>
-                  <ArrowLeft className="h-4 w-4 mr-2" />
-                  Cancel
                 </Button>
               </div>
             </form>
@@ -515,11 +798,21 @@ export default function NewRequestPage() {
           <CardContent>
             <div className="space-y-3">
               {documentTypes.map((type) => (
-                <div key={type.id} className="flex items-start gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
-                  <FileText className="h-5 w-5 text-primary mt-0.5" />
-                  <div>
-                    <p className="font-medium">{type.type_name}</p>
-                    <p className="text-sm text-muted-foreground">{type.description}</p>
+                <div
+                  key={type.id}
+                  className="flex min-w-0 items-start gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
+                >
+                  <FileText className="h-5 w-5 shrink-0 text-primary mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-medium break-words">{type.type_name}</p>
+                      {type.requires_attachment && (
+                        <Badge variant="outline" className="text-[11px]">
+                          Form Required
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-sm text-muted-foreground break-words">{type.description}</p>
                   </div>
                 </div>
               ))}

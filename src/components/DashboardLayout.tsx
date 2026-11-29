@@ -21,7 +21,6 @@ import {
 import {
   LayoutDashboard,
   FileText,
-  GraduationCap,
   GitBranch,
   Inbox,
   Users,
@@ -35,6 +34,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
+  GraduationCap,
   Building2,
   Shield,
   Search,
@@ -131,7 +131,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const RoleIcon = roleInfo.icon;
 
   return (
-    <div className="min-h-screen bg-[#f1f4ef]">
+    <div className="min-h-screen bg-background">
       {/* Mobile sidebar overlay */}
       <div
         className={cn(
@@ -144,7 +144,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 border-r border-[#2c5147] bg-[#173a35] text-white transition-all duration-300",
+          "fixed inset-y-0 left-0 z-50 border-r border-white/15 bg-[#0F295C]/75 backdrop-blur-xl text-white transition-all duration-300",
           collapsed ? "w-16" : "w-64",
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
@@ -153,11 +153,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           {/* Logo */}
           <div className={cn("flex h-16 items-center justify-between border-b border-white/10 px-4", collapsed && "justify-center")}>
             <Link href={navItems[0]?.href || "/"} className="flex items-center gap-2" style={{ display: collapsed ? "none" : "flex" }}>
-              <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-[#d6e5d7]"><Landmark className="h-5 w-5" /></span>
+              <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-[#F5C542]"><Landmark className="h-5 w-5" /></span>
               <span className="text-lg font-semibold tracking-tight text-white">DocuTrack <span className="font-normal text-white/60">HEI</span></span>
             </Link>
             <Link href={navItems[0]?.href || "/"} className="flex items-center justify-center" style={{ display: collapsed ? "flex" : "none" }}>
-              <Landmark className="h-6 w-6 text-[#d6e5d7]" />
+              <Landmark className="h-6 w-6 text-[#F5C542]" />
             </Link>
             <Button
               variant="ghost"
@@ -197,7 +197,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                     className={cn(
                       "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
                       isActive
-                        ? "bg-[#d9e8dc] text-[#173a35]"
+                        ? "bg-[#EAF0FB] text-[#0F295C]"
                         : "text-white/65 hover:bg-white/10 hover:text-white",
                       collapsed && "justify-center"
                     )}
@@ -252,7 +252,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <div className={cn("lg:pl-64 transition-all duration-300", collapsed && "lg:pl-16")}>
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-16 border-b border-[#dce3dc] bg-[#f8faf7]/90 backdrop-blur supports-[backdrop-filter]:bg-[#f8faf7]/80">
+        <header className="sticky top-0 z-30 h-16 border-b border-border/60 bg-background/70 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
           <div className="flex h-full items-center justify-between px-4 lg:px-6">
             <div className="flex items-center gap-4">
               <Button
@@ -264,7 +264,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               >
                 <Menu className="h-5 w-5" />
               </Button>
-              <h1 className="hidden text-lg font-semibold tracking-tight text-[#29443c] sm:block">
+              <h1 className="hidden text-lg font-semibold tracking-tight text-[#0F295C] sm:block">
                 {navItems.find((item) => pathname === item.href || pathname.startsWith(item.href + "/"))?.label || "Dashboard"}
               </h1>
             </div>
@@ -283,7 +283,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       <Dialog open={signOutOpen} onOpenChange={setSignOutOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-lg">
           <DialogHeader>
             <DialogTitle>Sign out</DialogTitle>
             <DialogDescription>

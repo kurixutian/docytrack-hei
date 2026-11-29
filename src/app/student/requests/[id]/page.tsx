@@ -8,25 +8,33 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { AttachmentList } from "@/components/AttachmentList";
+import { FileUploadField } from "@/components/FileUploadField";
+import {
+  ATTACHMENT_BUCKET,
+  DocumentAttachmentRow,
+  buildAttachmentStoragePath,
+  resolveFileAccessUrl,
+  validateAttachmentFiles,
+} from "@/lib/attachments";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
-import { formatDate, formatDateTime, formatRelativeTime, getStatusLabel, getStatusColor, cn } from "@/lib/utils";
+import { formatDateTime, formatRelativeTime, getStatusLabel, getStatusColor, cn } from "@/lib/utils";
 import Link from "next/link";
 import {
   FileText,
   Clock,
   CheckCircle,
   XCircle,
-  ArrowRight,
-  User,
-  Mail,
-  Building2,
-  Calendar,
-  MapPin,
   Eye,
   Loader2,
   AlertTriangle,
-  ChevronRight,
+  AlertCircle,
+  Download,
+  Send,
+  Paperclip,
 } from "lucide-react";
 
 interface Document {
@@ -40,6 +48,8 @@ interface Document {
   program: string | null;
   year_level: number | null;
   document_type_id: string;
+  purpose?: string | null;
+  additional_info?: string | null;
   current_status: string;
   current_department_id: string | null;
   current_handler_id: string | null;
@@ -49,10 +59,31 @@ interface Document {
   updated_at: string;
   completed_at: string | null;
   public_lookup_token: string;
-  document_types?: { type_name: string };
+  document_types?: {
+    type_name: string;
+    template_file_name?: string | null;
+    template_file_path?: string | null;
+    requirements?: unknown;
+    requires_attachment?: boolean;
+  } | null;
   departments?: { department_name: string; department_code: string };
   current_department?: { department_name: string; department_code: string };
   current_handler?: { full_name: string };
+}
+
+function resolveMimeType(file: File): string {
+  if (file.type && file.type.trim()) {
+    return file.type.trim();
+  }
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".doc")) return "application/msword";
+  if (lower.endsWith(".docx")) {
+    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  }
+  return "application/octet-stream";
 }
 
 interface DocumentLog {
@@ -87,8 +118,16 @@ export default function StudentRequestDetailPage() {
   const [document, setDocument] = useState<Document | null>(null);
   const [logs, setLogs] = useState<DocumentLog[]>([]);
   const [workflowSteps, setWorkflowSteps] = useState<WorkflowStep[]>([]);
+  const [attachments, setAttachments] = useState<DocumentAttachmentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("timeline");
+
+  const [responseRemarks, setResponseRemarks] = useState("");
+  const [resubmitFiles, setResubmitFiles] = useState<File[]>([]);
+  const [resubmitError, setResubmitError] = useState<string | null>(null);
+  const [resubmitting, setResubmitting] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchDocument();
@@ -101,14 +140,14 @@ export default function StudentRequestDetailPage() {
       .from("documents")
       .select(`
         *,
-        document_types ( type_name ),
+        document_types ( type_name, template_file_name, template_file_path, requirements, requires_attachment ),
         departments ( department_name, department_code ),
         current_department:departments!documents_current_department_id_fkey ( department_name, department_code ),
         current_handler:profiles!documents_current_handler_id_fkey ( full_name )
       `);
 
     const idStr = String(params.id);
-    if (idStr.startsWith("DT-")) {
+    if (idStr.startsWith("DT-") || idStr.startsWith("DOC-")) {
       query = query.eq("tracking_no", idStr);
     } else {
       query = query.eq("id", idStr);
@@ -119,14 +158,16 @@ export default function StudentRequestDetailPage() {
       setLoading(false);
       return;
     }
-    setDocument(doc as Document);
+    setDocument(doc as unknown as Document);
 
-    const [logsData, stepsData] = await Promise.all([
+    const [logsData, stepsData, attachmentsData] = await Promise.all([
       fetchLogs(doc.id),
       fetchWorkflowSteps(doc.workflow_template_id),
+      fetchAttachments(doc.id),
     ]);
     setLogs(logsData);
     setWorkflowSteps(stepsData);
+    setAttachments(attachmentsData);
     setLoading(false);
   };
 
@@ -141,8 +182,8 @@ export default function StudentRequestDetailPage() {
         destination_department:departments!document_logs_destination_department_id_fkey ( department_name )
       `)
       .eq("document_id", documentId)
-      .order("created_at", { ascending: true });
-    if (error) return [];
+      .order("created_at", { ascending: false });
+    if (error || !data) return [];
     return data as DocumentLog[];
   };
 
@@ -153,8 +194,133 @@ export default function StudentRequestDetailPage() {
       .select("*")
       .eq("workflow_id", workflowId)
       .order("step_order", { ascending: true });
-    if (error) return [];
+    if (error || !data) return [];
     return data as WorkflowStep[];
+  };
+
+  const fetchAttachments = async (documentId: string): Promise<DocumentAttachmentRow[]> => {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("document_attachments")
+      .select(`
+        *,
+        uploaded_by_profile:profiles!document_attachments_uploaded_by_fkey ( full_name, role )
+      `)
+      .eq("document_id", documentId)
+      .order("created_at", { ascending: false });
+    if (error || !data) return [];
+    return data as unknown as DocumentAttachmentRow[];
+  };
+
+  const handleDownloadTemplate = async (filePath: string) => {
+    setTemplateError(null);
+    setDownloadingTemplate(true);
+    try {
+      const supabase = createClient();
+      const url = await resolveFileAccessUrl(supabase, filePath, ATTACHMENT_BUCKET);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err: any) {
+      setTemplateError(
+        err?.message || "Unable to open the blank form template. Please try again."
+      );
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const handleResubmit = async () => {
+    if (!document) return;
+    setResubmitError(null);
+
+    const trimmedRemarks = responseRemarks.trim();
+    if (!trimmedRemarks && resubmitFiles.length === 0) {
+      setResubmitError(
+        "Please enter a response note or attach at least one updated file before resubmitting."
+      );
+      return;
+    }
+
+    if (resubmitFiles.length > 0) {
+      const fileValidationMsg = validateAttachmentFiles(resubmitFiles);
+      if (fileValidationMsg) {
+        setResubmitError(fileValidationMsg);
+        return;
+      }
+    }
+
+    setResubmitting(true);
+    const uploadedPaths: string[] = [];
+    try {
+      const supabase = createClient();
+      const uploaderId =
+        profile?.id || (await supabase.auth.getUser()).data.user?.id || null;
+
+      if (!uploaderId) {
+        throw new Error("Unable to verify your student session. Please sign in again.");
+      }
+
+      if (resubmitFiles.length > 0) {
+        const attachmentRows = [];
+        for (const file of resubmitFiles) {
+          const storagePath = buildAttachmentStoragePath(document.id, file.name);
+          const mimeType = resolveMimeType(file);
+          const { error: uploadError } = await supabase.storage
+            .from(ATTACHMENT_BUCKET)
+            .upload(storagePath, file, { contentType: mimeType, upsert: false });
+
+          if (uploadError) {
+            throw new Error(
+              `Failed to upload "${file.name}": ${uploadError.message || "Storage error"}`
+            );
+          }
+
+          uploadedPaths.push(storagePath);
+          attachmentRows.push({
+            document_id: document.id,
+            uploaded_by: uploaderId,
+            uploader_role: "student" as const,
+            category: "resubmission" as const,
+            file_name: file.name,
+            file_path: storagePath,
+            file_size: file.size,
+            mime_type: mimeType,
+          });
+        }
+
+        const { error: attachInsertError } = await supabase
+          .from("document_attachments")
+          .insert(attachmentRows);
+
+        if (attachInsertError) {
+          throw new Error(
+            attachInsertError.message || "Failed to save uploaded resubmission attachment(s)."
+          );
+        }
+      }
+
+      const { error: rpcError } = await supabase.rpc("resubmit_document", {
+        p_document_id: document.id,
+        p_remarks: trimmedRemarks || "Uploaded requested attachment(s)",
+        p_user_id: uploaderId,
+      });
+
+      if (rpcError) {
+        throw new Error(rpcError.message || "Failed to resubmit your request.");
+      }
+
+      setResponseRemarks("");
+      setResubmitFiles([]);
+      setResubmitError(null);
+      await fetchDocument();
+    } catch (err: any) {
+      if (uploadedPaths.length > 0) {
+        const supabase = createClient();
+        await supabase.storage.from(ATTACHMENT_BUCKET).remove(uploadedPaths).catch(() => {});
+      }
+      setResubmitError(err?.message || "Failed to resubmit request. Please try again.");
+    } finally {
+      setResubmitting(false);
+    }
   };
 
   const getCurrentStepIndex = () => {

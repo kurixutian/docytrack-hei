@@ -72,7 +72,7 @@ function HomePageContent() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       {/* Navigation */}
-      <nav className="sticky top-0 z-50 border-b border-border/80 bg-background/90 backdrop-blur-md">
+      <nav className="sticky top-0 z-50 border-b border-border/60 bg-background/70 backdrop-blur-xl">
         <div className="container mx-auto flex h-16 items-center justify-between px-4">
           <div className="flex items-center gap-2">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-primary-foreground"><Landmark className="h-5 w-5" /></span>
@@ -128,15 +128,15 @@ function HomePageContent() {
       </nav>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden border-b border-border bg-[#e9eee7]">
+      <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-[#EEF3FB] via-[#F7F9FC] to-background">
         <div className="container relative mx-auto grid min-h-[610px] items-center gap-12 px-4 py-16 lg:grid-cols-[1.08fr_.92fr] lg:py-24">
           <div className="max-w-2xl">
             <div className="mb-7 flex items-center gap-2 text-sm font-medium text-primary"><span className="h-px w-8 bg-primary" />A clearer route through campus</div>
-            <h1 className="mb-6 max-w-xl font-serif text-5xl leading-[1.08] tracking-[-.04em] text-[#183b35] sm:text-6xl lg:text-[4.4rem]">Every request has a next step.</h1>
+            <h1 className="mb-6 max-w-xl font-serif text-5xl leading-[1.08] tracking-[-.04em] text-[#0F295C] sm:text-6xl lg:text-[4.4rem]">Every request has a next step.</h1>
             <p className="mb-9 max-w-lg text-lg leading-8 text-[#53615a]">Follow academic documents from your desk to the right campus office. See where a request is, who has it, and what happens next.</p>
             <div className="flex flex-wrap items-center gap-4">
               <Button size="lg" asChild className="h-12 rounded-md px-6 shadow-none"><Link href="/track">Track a request <ArrowUpRight className="ml-2 h-4 w-4" /></Link></Button>
-              {user ? <Link href={dashboardHref} className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-[#294a42] hover:underline">Open dashboard<ChevronRight className="h-4 w-4" /></Link> : <button type="button" onClick={() => setAuthOpen(true)} className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-[#294a42] hover:underline">Sign-in<ChevronRight className="h-4 w-4" /></button>}
+              {user ? <Link href={dashboardHref} className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-[#133B8F] hover:underline">Open dashboard<ChevronRight className="h-4 w-4" /></Link> : <button type="button" onClick={() => setAuthOpen(true)} className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-[#133B8F] hover:underline">Sign-in<ChevronRight className="h-4 w-4" /></button>}
             </div>
             <div className="mt-12 flex items-center gap-3 border-t border-[#cbd5cc] pt-5 text-sm text-[#53615a]"><Shield className="h-4 w-4 text-primary" />Private by design. Public tracking shows progress only.</div>
           </div>
