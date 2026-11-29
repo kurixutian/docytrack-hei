@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/context/AuthContext";
+import { normalizeAllowedActions } from "@/lib/attachments";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, cn } from "@/lib/utils";
 import Link from "next/link";
@@ -229,19 +230,20 @@ export default function AdminWorkflowsPage() {
                             </TableCell>
                             <TableCell>{step.assigned_department_id ? "Specific Department" : "Any"}</TableCell>
                             <TableCell className="max-w-xs">
-                              {step.allowed_actions ? (
-                                <div className="flex flex-wrap gap-1">
-                                  {Object.entries(step.allowed_actions)
-                                    .filter(([, v]) => v)
-                                    .map(([k]) => (
+                              {(() => {
+                                const allowedActions = normalizeAllowedActions(step.allowed_actions);
+                                return allowedActions.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1">
+                                    {allowedActions.map((k) => (
                                       <Badge key={k} variant="outline" className="text-xs capitalize">
-                                        {k.replace('_', ' ')}
+                                        {k.replace(/_/g, " ")}
                                       </Badge>
                                     ))}
-                                </div>
-                              ) : (
-                                <span className="text-muted-foreground">All</span>
-                              )}
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground">All</span>
+                                );
+                              })()}
                             </TableCell>
                             <TableCell>
                               {step.expected_duration_days ? `${step.expected_duration_days} day(s)` : "Not set"}
