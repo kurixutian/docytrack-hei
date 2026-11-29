@@ -136,7 +136,7 @@ function HomePageContent() {
             <p className="mb-9 max-w-lg text-lg leading-8 text-[#53615a]">Follow academic documents from your desk to the right campus office. See where a request is, who has it, and what happens next.</p>
             <div className="flex flex-wrap items-center gap-4">
               <Button size="lg" asChild className="h-12 rounded-md px-6 shadow-none"><Link href="/track">Track a request <ArrowUpRight className="ml-2 h-4 w-4" /></Link></Button>
-              {user ? <Link href={dashboardHref} className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-[#294a42] hover:underline">Open dashboard<ChevronRight className="h-4 w-4" /></Link> : <button type="button" onClick={() => setAuthOpen(true)} className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-[#294a42] hover:underline">Staff sign in<ChevronRight className="h-4 w-4" /></button>}
+              {user ? <Link href={dashboardHref} className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-[#294a42] hover:underline">Open dashboard<ChevronRight className="h-4 w-4" /></Link> : <button type="button" onClick={() => setAuthOpen(true)} className="inline-flex h-12 items-center gap-2 px-3 text-sm font-medium text-[#294a42] hover:underline">Sign-in<ChevronRight className="h-4 w-4" /></button>}
             </div>
             <div className="mt-12 flex items-center gap-3 border-t border-[#cbd5cc] pt-5 text-sm text-[#53615a]"><Shield className="h-4 w-4 text-primary" />Private by design. Public tracking shows progress only.</div>
           </div>

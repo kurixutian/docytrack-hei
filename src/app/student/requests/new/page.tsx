@@ -60,11 +60,20 @@ interface Department {
   college: string;
 }
 
+interface CourseOption {
+  id: string;
+  course_code: string;
+  course_name: string;
+  department_id: string;
+  is_active?: boolean;
+}
+
 export default function NewRequestPage() {
   const router = useRouter();
   const { profile } = useAuth();
   const [documentTypes, setDocumentTypes] = useState<DocumentType[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [courses, setCourses] = useState<CourseOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -89,6 +98,7 @@ export default function NewRequestPage() {
   useEffect(() => {
     fetchDocumentTypes();
     fetchDepartments();
+    fetchCourses();
   }, []);
 
   const fetchDocumentTypes = async () => {
@@ -106,9 +116,27 @@ export default function NewRequestPage() {
     const { data, error } = await supabase
       .from("departments")
       .select("*")
-      .eq("is_active", true)
       .order("department_name");
-    if (!error && data) setDepartments(data);
+    if (!error && data) {
+      setDepartments(
+        data.filter(
+          (d: Department) =>
+            (d as Department & { is_active?: boolean }).is_active !== false &&
+            ["CS", "IT", "IS"].includes(d.department_code)
+        )
+      );
+    }
+  };
+
+  const fetchCourses = async () => {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("courses")
+      .select("*")
+      .order("course_name");
+    if (!error && data) {
+      setCourses(data.filter((c: CourseOption) => c.is_active !== false));
+    }
   };
 
   const onSubmit = async (values: SubmissionForm) => {
@@ -312,7 +340,15 @@ export default function NewRequestPage() {
                     <Label htmlFor="department_id">Department *</Label>
                     <Select
                       value={form.watch("department_id")}
-                      onValueChange={(v) => form.setValue("department_id", v)}
+                      onValueChange={(v) => {
+                        form.setValue("department_id", v, { shouldValidate: true });
+                        const deptCourses = courses.filter((c) => c.department_id === v);
+                        if (deptCourses.length > 0) {
+                          form.setValue("program", deptCourses[0].course_name, { shouldValidate: true });
+                        } else {
+                          form.setValue("program", "", { shouldValidate: true });
+                        }
+                      }}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="Select department" />
@@ -331,10 +367,38 @@ export default function NewRequestPage() {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="program">Program/Course *</Label>
-                    <Input
-                      id="program"
-                      {...form.register("program")}
-                    />
+                    {(() => {
+                      const selectedDeptId = form.watch("department_id");
+                      const availableCourses = selectedDeptId
+                        ? courses.filter((c) => c.department_id === selectedDeptId)
+                        : [];
+                      if (availableCourses.length > 0) {
+                        return (
+                          <Select
+                            value={form.watch("program")}
+                            onValueChange={(v) => form.setValue("program", v, { shouldValidate: true })}
+                          >
+                            <SelectTrigger id="program">
+                              <SelectValue placeholder="Select program/course" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {availableCourses.map((course) => (
+                                <SelectItem key={course.id} value={course.course_name}>
+                                  {course.course_name} ({course.course_code})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        );
+                      }
+                      return (
+                        <Input
+                          id="program"
+                          placeholder="Select a department first or enter program"
+                          {...form.register("program")}
+                        />
+                      );
+                    })()}
                     {form.formState.errors.program && (
                       <p className="text-sm text-destructive">{form.formState.errors.program.message}</p>
                     )}
@@ -376,11 +440,17 @@ export default function NewRequestPage() {
                         <SelectValue placeholder="Select document type" />
                       </SelectTrigger>
                       <SelectContent>
-                        {documentTypes.map((type) => (
-                          <SelectItem key={type.id} value={type.id}>
-                            {type.type_name}
-                          </SelectItem>
-                        ))}
+                        {documentTypes.length === 0 ? (
+                          <div className="px-3 py-2 text-sm text-muted-foreground">
+                            No document types available
+                          </div>
+                        ) : (
+                          documentTypes.map((type) => (
+                            <SelectItem key={type.id} value={type.id}>
+                              {type.type_name}
+                            </SelectItem>
+                          ))
+                        )}
                       </SelectContent>
                     </Select>
                     {form.formState.errors.document_type_id && (

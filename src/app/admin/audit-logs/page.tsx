@@ -44,8 +44,33 @@ export default function AdminAuditLogsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [actionFilter, setActionFilter] = useState("all");
+  const [dateRange, setDateRange] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+
+  const handleDateRangeChange = (value: string) => {
+    setDateRange(value);
+    const today = new Date();
+    const toISO = (d: Date) => d.toISOString().split("T")[0];
+    if (value === "all") {
+      setDateFrom("");
+      setDateTo("");
+    } else if (value === "today") {
+      const t = toISO(today);
+      setDateFrom(t);
+      setDateTo(t);
+    } else if (value === "7d") {
+      const from = new Date(today);
+      from.setDate(today.getDate() - 7);
+      setDateFrom(toISO(from));
+      setDateTo(toISO(today));
+    } else if (value === "30d") {
+      const from = new Date(today);
+      from.setDate(today.getDate() - 30);
+      setDateFrom(toISO(from));
+      setDateTo(toISO(today));
+    }
+  };
 
   useEffect(() => {
     fetchLogs();
@@ -161,22 +186,42 @@ export default function AdminAuditLogsPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <div className="flex gap-2">
-                <Input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  placeholder="From"
-                  className="w-[160px]"
-                />
-                <Input
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  placeholder="To"
-                  className="w-[160px]"
-                />
-              </div>
+              <Select value={dateRange} onValueChange={handleDateRangeChange}>
+                <SelectTrigger className="w-full sm:w-[180px]">
+                  <SelectValue placeholder="All Dates" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Dates</SelectItem>
+                  <SelectItem value="today">Today</SelectItem>
+                  <SelectItem value="7d">Last 7 Days</SelectItem>
+                  <SelectItem value="30d">Last 30 Days</SelectItem>
+                  <SelectItem value="custom">Custom Range</SelectItem>
+                </SelectContent>
+              </Select>
+              {dateRange === "custom" && (
+                <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-muted-foreground">From</span>
+                    <Input
+                      type="date"
+                      value={dateFrom}
+                      onChange={(e) => setDateFrom(e.target.value)}
+                      aria-label="From date"
+                      className="w-[150px]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-muted-foreground">To</span>
+                    <Input
+                      type="date"
+                      value={dateTo}
+                      onChange={(e) => setDateTo(e.target.value)}
+                      aria-label="To date"
+                      className="w-[150px]"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {loading ? (

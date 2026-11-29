@@ -65,6 +65,33 @@ export interface Database {
           }
         ];
       };
+      courses: {
+        Row: {
+          id: string;
+          course_code: string;
+          course_name: string;
+          department_id: string;
+          is_active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          course_code: string;
+          course_name: string;
+          department_id: string;
+          is_active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          course_code?: string;
+          course_name?: string;
+          department_id?: string;
+          is_active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       departments: {
         Row: {
           id: string;

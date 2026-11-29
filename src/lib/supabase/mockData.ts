@@ -1,5 +1,6 @@
 export interface MockDB {
   departments: any[];
+  courses: any[];
   document_types: any[];
   profiles: any[];
   workflow_templates: any[];
@@ -18,6 +19,7 @@ export function generateInitialMockData(): MockDB {
       department_name: "Department of Computer Science",
       college: "College of Computer Studies",
       office_location: "CCS Building, Room 201",
+      is_active: true,
       created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
     },
     {
@@ -26,6 +28,7 @@ export function generateInitialMockData(): MockDB {
       department_name: "Department of Information Technology",
       college: "College of Computer Studies",
       office_location: "CCS Building, Room 202",
+      is_active: true,
       created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
     },
     {
@@ -34,22 +37,7 @@ export function generateInitialMockData(): MockDB {
       department_name: "Department of Information Systems",
       college: "College of Computer Studies",
       office_location: "CCS Building, Room 203",
-      created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
-    },
-    {
-      id: "dept-math-004",
-      department_code: "MATH",
-      department_name: "Department of Mathematics",
-      college: "College of Science",
-      office_location: "Science Building, Room 101",
-      created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
-    },
-    {
-      id: "dept-phys-005",
-      department_code: "PHYS",
-      department_name: "Department of Physics",
-      college: "College of Science",
-      office_location: "Science Building, Room 102",
+      is_active: true,
       created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
     },
   ];
@@ -516,8 +504,36 @@ export function generateInitialMockData(): MockDB {
     { id: "set-4", setting_key: "shifting_application_period", setting_value: { start: "2024-01-01", end: "2024-12-31" } },
   ];
 
+  const courses = [
+    {
+      id: "course-bscs-001",
+      course_code: "BSCS",
+      course_name: "BS Computer Science",
+      department_id: "dept-cs-001",
+      is_active: true,
+      created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
+    },
+    {
+      id: "course-bsit-002",
+      course_code: "BSIT",
+      course_name: "BS Information Technology",
+      department_id: "dept-it-002",
+      is_active: true,
+      created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
+    },
+    {
+      id: "course-bsis-003",
+      course_code: "BSIS",
+      course_name: "BS Information Systems",
+      department_id: "dept-is-003",
+      is_active: true,
+      created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
+    },
+  ];
+
   return {
     departments,
+    courses,
     document_types: documentTypes,
     profiles,
     workflow_templates: workflowTemplates,

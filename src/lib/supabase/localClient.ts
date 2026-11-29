@@ -16,7 +16,19 @@ function getLocalDB(): MockDB {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       return initial;
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    const defaults = generateInitialMockData();
+    let updated = false;
+    for (const key of Object.keys(defaults) as (keyof MockDB)[]) {
+      if (!Array.isArray(parsed[key])) {
+        parsed[key] = defaults[key];
+        updated = true;
+      }
+    }
+    if (updated) {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    }
+    return parsed;
   } catch (err) {
     console.error("Error reading local DB, resetting to defaults:", err);
     const initial = generateInitialMockData();

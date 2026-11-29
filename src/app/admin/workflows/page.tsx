@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, cn } from "@/lib/utils";
@@ -58,6 +58,7 @@ export default function AdminWorkflowsPage() {
   const [workflows, setWorkflows] = useState<WorkflowTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [selectedWorkflowId, setSelectedWorkflowId] = useState<string>("");
 
   useEffect(() => {
     fetchWorkflows();
@@ -175,73 +176,86 @@ export default function AdminWorkflowsPage() {
         </Card>
 
         {/* Workflow Details */}
-        {filteredWorkflows.length > 0 && (
-          <Tabs defaultValue={filteredWorkflows[0].id} className="mt-6">
-            <TabsList className="flex-wrap">
-              {filteredWorkflows.map((wf) => (
-                <TabsTrigger key={wf.id} value={wf.id}>{wf.name}</TabsTrigger>
-              ))}
-            </TabsList>
+        {filteredWorkflows.length > 0 && (() => {
+          const selectedWorkflow =
+            filteredWorkflows.find((wf) => wf.id === selectedWorkflowId) || filteredWorkflows[0];
+          return (
+            <div className="mt-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <span className="text-sm font-medium text-muted-foreground">Inspect workflow steps:</span>
+                <Select
+                  value={selectedWorkflow.id}
+                  onValueChange={setSelectedWorkflowId}
+                >
+                  <SelectTrigger className="w-full sm:w-[360px]">
+                    <SelectValue placeholder="Select a workflow" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {filteredWorkflows.map((wf) => (
+                      <SelectItem key={wf.id} value={wf.id}>
+                        {wf.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            {filteredWorkflows.map((wf) => (
-              <TabsContent key={wf.id} value={wf.id} className="mt-4">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>{wf.name} - Steps</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="overflow-x-auto">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Order</TableHead>
-                            <TableHead>Step Name</TableHead>
-                            <TableHead>Assigned Role</TableHead>
-                            <TableHead>Department</TableHead>
-                            <TableHead>Allowed Actions</TableHead>
-                            <TableHead>Expected Duration</TableHead>
+              <Card>
+                <CardHeader>
+                  <CardTitle>{selectedWorkflow.name} - Steps</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Order</TableHead>
+                          <TableHead>Step Name</TableHead>
+                          <TableHead>Assigned Role</TableHead>
+                          <TableHead>Department</TableHead>
+                          <TableHead>Allowed Actions</TableHead>
+                          <TableHead>Expected Duration</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {(selectedWorkflow.workflow_steps || []).sort((a, b) => a.step_order - b.step_order).map((step) => (
+                          <TableRow key={step.id}>
+                            <TableCell className="font-mono font-medium">{step.step_order}</TableCell>
+                            <TableCell className="font-medium">{step.step_name}</TableCell>
+                            <TableCell>
+                              <Badge variant="secondary" className="capitalize">
+                                {roleLabels[step.assigned_role] || step.assigned_role}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>{step.assigned_department_id ? "Specific Department" : "Any"}</TableCell>
+                            <TableCell className="max-w-xs">
+                              {step.allowed_actions ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {Object.entries(step.allowed_actions)
+                                    .filter(([, v]) => v)
+                                    .map(([k]) => (
+                                      <Badge key={k} variant="outline" className="text-xs capitalize">
+                                        {k.replace('_', ' ')}
+                                      </Badge>
+                                    ))}
+                                </div>
+                              ) : (
+                                <span className="text-muted-foreground">All</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {step.expected_duration_days ? `${step.expected_duration_days} day(s)` : "Not set"}
+                            </TableCell>
                           </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {(wf.workflow_steps || []).sort((a, b) => a.step_order - b.step_order).map((step) => (
-                            <TableRow key={step.id}>
-                              <TableCell className="font-mono font-medium">{step.step_order}</TableCell>
-                              <TableCell className="font-medium">{step.step_name}</TableCell>
-                              <TableCell>
-                                <Badge variant="secondary" className="capitalize">
-                                  {roleLabels[step.assigned_role] || step.assigned_role}
-                                </Badge>
-                              </TableCell>
-                              <TableCell>{step.assigned_department_id ? "Specific Department" : "Any"}</TableCell>
-                              <TableCell className="max-w-xs">
-                                {step.allowed_actions ? (
-                                  <div className="flex flex-wrap gap-1">
-                                    {Object.entries(step.allowed_actions)
-                                      .filter(([, v]) => v)
-                                      .map(([k]) => (
-                                        <Badge key={k} variant="outline" className="text-xs capitalize">
-                                          {k.replace('_', ' ')}
-                                        </Badge>
-                                      ))}
-                                  </div>
-                                ) : (
-                                  <span className="text-muted-foreground">All</span>
-                                )}
-                              </TableCell>
-                              <TableCell>
-                                {step.expected_duration_days ? `${step.expected_duration_days} day(s)` : "Not set"}
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-            ))}
-          </Tabs>
-        )}
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          );
+        })()}
       </div>
     </DashboardLayout>
   );

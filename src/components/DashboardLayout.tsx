@@ -11,8 +11,18 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   LayoutDashboard,
   FileText,
+  GraduationCap,
+  GitBranch,
   Inbox,
   Users,
   Settings,
@@ -66,8 +76,9 @@ const navigation = {
     { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/admin/users", label: "User Management", icon: Users },
     { href: "/admin/departments", label: "Departments", icon: Building2 },
+    { href: "/admin/courses", label: "Courses", icon: GraduationCap },
     { href: "/admin/document-types", label: "Document Types", icon: FileText },
-    { href: "/admin/workflows", label: "Workflows", icon: Settings },
+    { href: "/admin/workflows", label: "Workflows", icon: GitBranch },
     { href: "/admin/audit-logs", label: "Audit Logs", icon: Search },
     { href: "/admin/settings", label: "Settings", icon: Settings },
     { href: "/profile", label: "Profile", icon: User },
@@ -88,6 +99,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
 
   const navItems = profile ? navigation[profile.role as keyof typeof navigation] || [] : [];
   const roleInfo = profile ? roleLabels[profile.role] : { label: "User", icon: User };
@@ -103,6 +115,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     localStorage.setItem("sidebar-collapsed", JSON.stringify(collapsed));
   }, [collapsed]);
 
+  useEffect(() => {
+    if (!loading && !profile) router.replace("/");
+  }, [loading, profile, router]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -110,10 +126,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-
-  useEffect(() => {
-    if (!loading && !profile) router.replace("/");
-  }, [loading, profile, router]);
 
   if (!profile) return null;
 
@@ -141,11 +153,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         <div className="flex h-full flex-col">
           {/* Logo */}
           <div className={cn("flex h-16 items-center justify-between border-b border-white/10 px-4", collapsed && "justify-center")}>
-            <Link href="/" className="flex items-center gap-2" style={{ display: collapsed ? "none" : "flex" }}>
+            <Link href={navItems[0]?.href || "/"} className="flex items-center gap-2" style={{ display: collapsed ? "none" : "flex" }}>
               <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-[#d6e5d7]"><Landmark className="h-5 w-5" /></span>
               <span className="text-lg font-semibold tracking-tight text-white">DocuTrack <span className="font-normal text-white/60">HEI</span></span>
             </Link>
-            <Link href="/" className="flex items-center justify-center" style={{ display: collapsed ? "flex" : "none" }}>
+            <Link href={navItems[0]?.href || "/"} className="flex items-center justify-center" style={{ display: collapsed ? "flex" : "none" }}>
               <Landmark className="h-6 w-6 text-[#d6e5d7]" />
             </Link>
             <Button
@@ -169,7 +181,15 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           <ScrollArea className="flex-1 py-4">
             <nav className="px-2 space-y-1" aria-label="Main navigation">
               {navItems.map((item) => {
-                const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+                const hasMoreSpecificMatch = navItems.some(
+                  (other) =>
+                    other.href !== item.href &&
+                    other.href.startsWith(item.href + "/") &&
+                    (pathname === other.href || pathname.startsWith(other.href + "/"))
+                );
+                const isActive =
+                  !hasMoreSpecificMatch &&
+                  (pathname === item.href || pathname.startsWith(item.href + "/"));
                 const Icon = item.icon;
                 return (
                   <Link
@@ -195,7 +215,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
 
           {/* User Info & Footer */}
           <div className="border-t border-white/10 p-4">
-            <div className={cn("flex items-center gap-3", collapsed && "justify-center")}>
+            <Link
+              href="/profile"
+              onClick={() => setSidebarOpen(false)}
+              className={cn("flex items-center gap-3 rounded-lg p-1 -m-1 transition-colors hover:bg-white/10", collapsed && "justify-center")}
+            >
               <Avatar className="h-8 w-8">
                   <AvatarFallback className="bg-white/15 text-white font-semibold text-xs">
                   {profile.full_name
@@ -212,53 +236,16 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                   <p className="text-xs text-white/55 capitalize">{roleInfo.label}</p>
                 </div>
               )}
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className={cn("mt-2 w-full justify-start text-white/70 hover:bg-white/10 hover:text-white", collapsed && "justify-center")}
-                  title={collapsed ? "User menu" : undefined}
-                >
-                  <LogOut className="h-4 w-4 mr-2" aria-hidden="true" />
-                  {!collapsed && <span>Sign Out</span>}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-40">
-                <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-medium">{profile.full_name}</p>
-                    <p className="text-xs text-muted-foreground">{profile.email}</p>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link href="/profile" onClick={() => setSidebarOpen(false)}>
-                    <User className="h-4 w-4 mr-2" />
-                    Profile
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/notifications" onClick={() => setSidebarOpen(false)}>
-                    <Bell className="h-4 w-4 mr-2" />
-                    Notifications
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={async () => {
-                    await signOut();
-                    setSidebarOpen(false);
-                    router.replace("/");
-                    router.refresh();
-                  }}
-                  className="text-destructive focus:text-destructive"
-                >
-                  <LogOut className="h-4 w-4 mr-2" />
-                  Sign Out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            </Link>
+            <Button
+              variant="ghost"
+              onClick={() => setSignOutOpen(true)}
+              className={cn("mt-2 w-full justify-start text-white/70 hover:bg-white/10 hover:text-white", collapsed && "justify-center")}
+              title={collapsed ? "Sign Out" : undefined}
+            >
+              <LogOut className="h-4 w-4 mr-2" aria-hidden="true" />
+              {!collapsed && <span>Sign Out</span>}
+            </Button>
           </div>
         </div>
       </aside>
@@ -295,6 +282,34 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         {/* Page Content */}
         <main className="p-4 lg:p-8">{children}</main>
       </div>
+
+      <Dialog open={signOutOpen} onOpenChange={setSignOutOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Sign out</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to sign out of your account?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setSignOutOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={async () => {
+                setSignOutOpen(false);
+                await signOut();
+                setSidebarOpen(false);
+                router.replace("/");
+                router.refresh();
+              }}
+            >
+              Sign Out
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

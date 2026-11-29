@@ -90,7 +90,7 @@ export function AuthDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-2xl tracking-tight">
             {mode === "signin" ? "Welcome back" : mode === "reset" ? "Reset your password" : "Request account access"}
