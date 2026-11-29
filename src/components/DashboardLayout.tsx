@@ -35,7 +35,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
-  GraduationCap,
   Building2,
   Shield,
   Search,

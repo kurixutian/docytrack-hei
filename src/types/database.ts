@@ -131,6 +131,10 @@ export interface Database {
           type_name: string;
           description: string | null;
           default_workflow_id: string | null;
+          requirements: Json;
+          requires_attachment: boolean;
+          template_file_name: string | null;
+          template_file_path: string | null;
           is_active: boolean;
           created_at: string;
           updated_at: string;
@@ -140,6 +144,10 @@ export interface Database {
           type_name: string;
           description?: string | null;
           default_workflow_id?: string | null;
+          requirements?: Json;
+          requires_attachment?: boolean;
+          template_file_name?: string | null;
+          template_file_path?: string | null;
           is_active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -149,6 +157,10 @@ export interface Database {
           type_name?: string;
           description?: string | null;
           default_workflow_id?: string | null;
+          requirements?: Json;
+          requires_attachment?: boolean;
+          template_file_name?: string | null;
+          template_file_path?: string | null;
           is_active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -267,6 +279,8 @@ export interface Database {
           program: string | null;
           year_level: number | null;
           document_type_id: string;
+          purpose: string | null;
+          additional_info: string | null;
           current_status: string;
           current_department_id: string | null;
           current_handler_id: string | null;
@@ -288,6 +302,8 @@ export interface Database {
           program?: string | null;
           year_level?: number | null;
           document_type_id: string;
+          purpose?: string | null;
+          additional_info?: string | null;
           current_status: string;
           current_department_id?: string | null;
           current_handler_id?: string | null;
@@ -309,6 +325,8 @@ export interface Database {
           program?: string | null;
           year_level?: number | null;
           document_type_id?: string;
+          purpose?: string | null;
+          additional_info?: string | null;
           current_status?: string;
           current_department_id?: string | null;
           current_handler_id?: string | null;
@@ -550,6 +568,60 @@ export interface Database {
         };
         Relationships: [];
       };
+      document_attachments: {
+        Row: {
+          id: string;
+          document_id: string;
+          uploaded_by: string | null;
+          uploader_role: Database["public"]["Enums"]["user_role"];
+          category: Database["public"]["Enums"]["attachment_category"];
+          file_name: string;
+          file_path: string;
+          file_size: number;
+          mime_type: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          document_id: string;
+          uploaded_by?: string | null;
+          uploader_role: Database["public"]["Enums"]["user_role"];
+          category?: Database["public"]["Enums"]["attachment_category"];
+          file_name: string;
+          file_path: string;
+          file_size: number;
+          mime_type: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          document_id?: string;
+          uploaded_by?: string | null;
+          uploader_role?: Database["public"]["Enums"]["user_role"];
+          category?: Database["public"]["Enums"]["attachment_category"];
+          file_name?: string;
+          file_path?: string;
+          file_size?: number;
+          mime_type?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "document_attachments_document_id_fkey";
+            columns: ["document_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "document_attachments_uploaded_by_fkey";
+            columns: ["uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -594,11 +666,20 @@ export interface Database {
         };
         Returns: boolean;
       };
+      resubmit_document: {
+        Args: {
+          p_document_id: string;
+          p_remarks: string;
+          p_user_id?: string | null;
+        };
+        Returns: boolean;
+      };
     };
     Enums: {
       user_role: "student" | "department_chair" | "college_dean" | "university_registrar" | "system_admin";
       document_status: "submitted" | "received" | "under_review" | "endorsed" | "forwarded" | "returned" | "additional_info_requested" | "approved" | "rejected" | "released" | "archived";
       document_action: "submit" | "receive" | "start_review" | "endorse" | "forward" | "return" | "request_additional_info" | "approve" | "reject" | "release" | "archive";
+      attachment_category: "submission" | "resubmission" | "release";
     };
     CompositeTypes: {
       [_ in never]: never;

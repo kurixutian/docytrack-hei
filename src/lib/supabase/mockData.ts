@@ -7,6 +7,7 @@ export interface MockDB {
   workflow_steps: any[];
   documents: any[];
   document_logs: any[];
+  document_attachments: any[];
   notifications: any[];
   system_settings: any[];
 }
@@ -47,36 +48,99 @@ export function generateInitialMockData(): MockDB {
       id: "doctype-001",
       type_name: "Adding of Subjects",
       description: "Request to add subjects after the enrollment period",
+      requirements: [
+        "Accomplished and signed Adding of Subjects Form (instructor and program adviser signatures)",
+        "Current Semester Certificate of Registration (COR)",
+        "Copy of latest evaluation / study load",
+      ],
+      requires_attachment: true,
+      template_file_name: "adding-subjects-form.html",
+      template_file_path: "/templates/adding-subjects-form.html",
+      is_active: true,
     },
     {
       id: "doctype-002",
       type_name: "Dropping of Subjects",
       description: "Request to drop enrolled subjects within the allowed period",
+      requirements: [
+        "Accomplished and signed Dropping of Subjects Form (subject instructor and academic adviser signatures)",
+        "Current Semester Certificate of Registration (COR)",
+        "Written justification or supporting note if dropping after midterm",
+      ],
+      requires_attachment: true,
+      template_file_name: "dropping-subjects-form.html",
+      template_file_path: "/templates/dropping-subjects-form.html",
+      is_active: true,
     },
     {
       id: "doctype-003",
       type_name: "Shifting Application",
       description: "Application to shift to a different program/course",
+      requirements: [
+        "Accomplished Shifting Application Form signed by student and academic adviser",
+        "True Copy of Grades (TCG) / Transcript evaluation",
+        "Letter of intent addressed to the receiving Department Chair and College Dean",
+      ],
+      requires_attachment: true,
+      template_file_name: "shifting-application-form.html",
+      template_file_path: "/templates/shifting-application-form.html",
+      is_active: true,
     },
     {
       id: "doctype-004",
       type_name: "Completion of Incomplete (INC) Grades",
       description: "Request for completion of incomplete grades",
+      requirements: [
+        "Accomplished INC Completion Form signed by the subject instructor",
+        "Official Receipt of Completion Fee (if applicable)",
+        "Class card or proof of original INC grade",
+      ],
+      requires_attachment: true,
+      template_file_name: "inc-completion-form.html",
+      template_file_path: "/templates/inc-completion-form.html",
+      is_active: true,
     },
     {
       id: "doctype-005",
       type_name: "Removal of Incomplete (INC) Grades",
       description: "Request for removal of incomplete grades through examination",
+      requirements: [
+        "Accomplished INC Removal Examination Permit & Report Form signed by the instructor",
+        "Official Receipt of Removal Examination Fee",
+        "Copy of grade slip showing the INC mark",
+      ],
+      requires_attachment: true,
+      template_file_name: "inc-removal-form.html",
+      template_file_path: "/templates/inc-removal-form.html",
+      is_active: true,
     },
     {
       id: "doctype-006",
       type_name: "Graduation Clearance",
       description: "Clearance processing for graduating students",
+      requirements: [
+        "Evaluated curriculum checklist / candidacy verification",
+        "Library, Laboratory, and Student Affairs clearance (optional upload if pre-signed)",
+        "Official Receipt of Graduation Fee (if available)",
+      ],
+      requires_attachment: false,
+      template_file_name: "graduation-clearance-form.html",
+      template_file_path: "/templates/graduation-clearance-form.html",
+      is_active: true,
     },
     {
       id: "doctype-007",
       type_name: "Overload Permit",
       description: "Permit to enroll in more than the maximum allowed units",
+      requirements: [
+        "Accomplished Overload Permit Form signed by academic adviser",
+        "Copy of curriculum checklist showing remaining units to graduate",
+        "True Copy of Grades (TCG) from previous semester",
+      ],
+      requires_attachment: true,
+      template_file_name: "overload-permit-form.html",
+      template_file_path: "/templates/overload-permit-form.html",
+      is_active: true,
     },
   ];
 
@@ -133,7 +197,7 @@ export function generateInitialMockData(): MockDB {
         step_name: "Received by College Dean",
         assigned_role: "college_dean",
         assigned_department_id: null,
-        allowed_actions: ["receive", "start_review", "approve", "reject", "return"],
+        allowed_actions: ["receive", "start_review", "approve", "reject", "return", "request_additional_info"],
         expected_duration_days: 3,
       },
       {
@@ -163,7 +227,7 @@ export function generateInitialMockData(): MockDB {
         step_name: "Registrar Final Review",
         assigned_role: "university_registrar",
         assigned_department_id: null,
-        allowed_actions: ["receive", "approve", "reject", "release"],
+        allowed_actions: ["receive", "approve", "reject", "release", "return", "request_additional_info"],
         expected_duration_days: 3,
       },
       {
@@ -278,6 +342,8 @@ export function generateInitialMockData(): MockDB {
       program: "BS Computer Science",
       year_level: 3,
       document_type_id: "doctype-001",
+      purpose: "Adding CS 305 (Elective 1 - Machine Learning) to align with 3rd-year BSCS curriculum.",
+      additional_info: "Section CS3A (MWF 10:00–11:00 AM) has open slots and instructor Dr. Villanueva has signed Form DT-01.",
       current_status: "submitted",
       current_department_id: "dept-cs-001",
       current_handler_id: null,
@@ -299,6 +365,8 @@ export function generateInitialMockData(): MockDB {
       program: "BS Computer Science",
       year_level: 3,
       document_type_id: "doctype-002",
+      purpose: "Dropping PE 301 due to schedule conflict with required CS laboratory course.",
+      additional_info: "Filed before midterm deadline; instructor confirmed good attendance standing.",
       current_status: "under_review",
       current_department_id: "dept-cs-001",
       current_handler_id: "usr-chair-002",
@@ -320,6 +388,8 @@ export function generateInitialMockData(): MockDB {
       program: "BS Computer Science",
       year_level: 3,
       document_type_id: "doctype-003",
+      purpose: "Evaluation of program specialization track transfer within College of Computer Studies.",
+      additional_info: "Cumulative GWA is 1.65 with zero failing marks.",
       current_status: "endorsed",
       current_department_id: "dept-cs-001",
       current_handler_id: "usr-chair-002",
@@ -341,6 +411,8 @@ export function generateInitialMockData(): MockDB {
       program: "BS Computer Science",
       year_level: 3,
       document_type_id: "doctype-004",
+      purpose: "Completion of Incomplete (INC) grade in CS 204 (Operating Systems) from 1st Sem AY 2025–2026.",
+      additional_info: "Submitted final kernel project and obtained instructor certification on Form DT-04.",
       current_status: "approved",
       current_department_id: "dept-cs-001",
       current_handler_id: "usr-dean-003",
@@ -362,6 +434,8 @@ export function generateInitialMockData(): MockDB {
       program: "BS Computer Science",
       year_level: 3,
       document_type_id: "doctype-006",
+      purpose: "Pre-graduation academic record audit and university clearance verification.",
+      additional_info: "All library, laboratory, and accounting accountabilities cleared.",
       current_status: "released",
       current_department_id: null,
       current_handler_id: "usr-registrar-004",
@@ -370,6 +444,21 @@ export function generateInitialMockData(): MockDB {
       submitted_at: new Date(Date.now() - 12 * 86400000).toISOString(),
       updated_at: new Date(Date.now() - 1 * 86400000).toISOString(),
       completed_at: new Date(Date.now() - 1 * 86400000).toISOString(),
+    },
+  ];
+
+  const document_attachments = [
+    {
+      id: "att-001",
+      document_id: "doc-001",
+      uploaded_by: "usr-student-001",
+      uploader_role: "student",
+      category: "submission",
+      file_name: "adding-subjects-form-signed.html",
+      file_path: "/templates/adding-subjects-form.html",
+      file_size: 4620,
+      mime_type: "text/html",
+      created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
     },
   ];
 
@@ -540,6 +629,7 @@ export function generateInitialMockData(): MockDB {
     workflow_steps: workflowSteps,
     documents,
     document_logs,
+    document_attachments,
     notifications,
     system_settings,
   };

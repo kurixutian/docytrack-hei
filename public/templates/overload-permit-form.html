@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Academic Overload Permit Form - DocuTrack HEI</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Times New Roman", Georgia, serif;
+      color: #111827;
+      margin: 0;
+      padding: 24px;
+      background: #f3f4f6;
+    }
+    .toolbar {
+      max-width: 820px;
+      margin: 0 auto 16px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1e293b;
+      color: #ffffff;
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .toolbar button {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .page {
+      max-width: 820px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 36px 44px;
+      border: 1px solid #d1d5db;
+    }
+    .header {
+      text-align: center;
+      border-bottom: 2px solid #111827;
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+    }
+    .header h1 { margin: 0; font-size: 18px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .header p { margin: 4px 0 0 0; font-size: 13px; }
+    .form-title {
+      text-align: center;
+      font-size: 16px;
+      font-weight: bold;
+      text-transform: uppercase;
+      margin: 14px 0 18px 0;
+      letter-spacing: 0.5px;
+    }
+    .grid-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px 24px;
+      margin-bottom: 16px;
+      font-size: 13px;
+    }
+    .field { display: flex; align-items: baseline; gap: 6px; }
+    .field label { font-weight: bold; white-space: nowrap; }
+    .line { flex: 1; border-bottom: 1px solid #111827; min-height: 18px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 18px 0;
+      font-size: 13px;
+    }
+    th, td {
+      border: 1px solid #111827;
+      padding: 8px;
+      text-align: left;
+    }
+    th { background: #f9fafb; font-size: 12px; text-transform: uppercase; }
+    td { height: 30px; }
+    .box {
+      border: 1px solid #111827;
+      min-height: 64px;
+      padding: 8px;
+      margin-bottom: 20px;
+      font-size: 13px;
+    }
+    .sig-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px 36px;
+      margin-top: 28px;
+      font-size: 13px;
+    }
+    .sig-block { text-align: center; padding-top: 24px; }
+    .sig-line { border-top: 1px solid #111827; padding-top: 4px; font-weight: bold; }
+    .sig-sub { font-size: 11px; color: #374151; }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .no-print { display: none !important; }
+      .page { border: none; padding: 18px 24px; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <span><strong>Form DT-07:</strong> Overload Permit Form — Fill out, print or save as PDF, obtain signatures, and upload to DocuTrack.</span>
+    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+
+  <div class="page">
+    <div class="header">
+      <h1>Republic of the Philippines • State University Higher Education Institution</h1>
+      <p>Office of the University Registrar • Academic Document Tracking System (DocuTrack HEI)</p>
+    </div>
+
+    <div class="form-title">Application for Academic Study Overload Permit (Form DT-07)</div>
+
+    <div class="grid-row">
+      <div class="field"><label>Student Name:</label><span class="line"></span></div>
+      <div class="field"><label>Student ID No.:</label><span class="line"></span></div>
+      <div class="field"><label>College / Department:</label><span class="line"></span></div>
+      <div class="field"><label>Program &amp; Year:</label><span class="line"></span></div>
+      <div class="field"><label>Regular Allowed Units:</label><span class="line"></span></div>
+      <div class="field"><label>Total Requested Units:</label><span class="line"></span></div>
+      <div class="field"><label>Previous Sem GWA:</label><span class="line"></span></div>
+      <div class="field"><label>Graduating Term (Y/N):</label><span class="line"></span></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 18%;">Course Code</th>
+          <th style="width: 42%;">Overload Subject Descriptive Title</th>
+          <th style="width: 12%;">Units</th>
+          <th style="width: 28%;">Schedule / Section</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td></tr>
+      </tbody>
+    </table>
+
+    <div style="font-size: 13px; font-weight: bold; margin-bottom: 4px;">Justification for Study Overload:</div>
+    <div class="box"></div>
+
+    <div class="sig-grid">
+      <div class="sig-block">
+        <div class="sig-line">Student's Signature over Printed Name</div>
+        <div class="sig-sub">Applicant &amp; Date</div>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line">Academic / Program Adviser</div>
+        <div class="sig-sub">Evaluated &amp; Recommended / Date</div>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line">Department Chairperson</div>
+        <div class="sig-sub">Endorsement &amp; Date</div>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line">College Dean</div>
+        <div class="sig-sub">Overload Permit Approval &amp; Date</div>
+      </div>
+    </div>
+
+    <div class="sig-block" style="max-width: 340px; margin: 24px auto 0 auto;">
+      <div class="sig-line">University Registrar</div>
+      <div class="sig-sub">Validated Against Maximum Load Policy / Date</div>
+    </div>
+  </div>
+</body>
+</html>

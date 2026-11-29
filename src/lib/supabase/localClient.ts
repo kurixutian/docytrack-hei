@@ -1,4 +1,11 @@
 import { generateInitialMockData, MockDB } from "./mockData";
+import { normalizeAllowedActions } from "../attachments";
+import {
+  putLocalFile,
+  createLocalFileUrl,
+  getLocalFileBlob,
+  removeLocalFiles,
+} from "./localFileStore";
 
 const STORAGE_KEY = "docytrack_local_db_v1";
 const SESSION_KEY = "docytrack_local_session";
@@ -19,12 +26,66 @@ function getLocalDB(): MockDB {
     const parsed = JSON.parse(raw);
     const defaults = generateInitialMockData();
     let updated = false;
+
     for (const key of Object.keys(defaults) as (keyof MockDB)[]) {
       if (!Array.isArray(parsed[key])) {
         parsed[key] = defaults[key];
         updated = true;
       }
     }
+
+    // Backfill new document_types fields (requirements, requires_attachment, template_file_name, template_file_path)
+    if (Array.isArray(parsed.document_types)) {
+      for (const dt of parsed.document_types) {
+        const match = defaults.document_types.find(
+          (d) =>
+            d.id === dt.id ||
+            (typeof d.type_name === "string" &&
+              typeof dt.type_name === "string" &&
+              d.type_name.toLowerCase() === dt.type_name.toLowerCase())
+        );
+
+        if (!Array.isArray(dt.requirements)) {
+          dt.requirements = match ? match.requirements : [];
+          updated = true;
+        }
+        if (typeof dt.requires_attachment !== "boolean") {
+          dt.requires_attachment = match ? Boolean(match.requires_attachment) : false;
+          updated = true;
+        }
+        if (dt.template_file_name === undefined) {
+          dt.template_file_name = match ? match.template_file_name : null;
+          updated = true;
+        }
+        if (dt.template_file_path === undefined) {
+          dt.template_file_path = match ? match.template_file_path : null;
+          updated = true;
+        }
+      }
+    }
+
+    // Backfill request_additional_info on existing workflow_steps 4 and 7
+    if (Array.isArray(parsed.workflow_steps)) {
+      for (const step of parsed.workflow_steps) {
+        if ((step.step_order === 4 || step.step_order === 7) && step.allowed_actions) {
+          const actions = normalizeAllowedActions(step.allowed_actions);
+          let stepChanged = false;
+          if (!actions.includes("request_additional_info")) {
+            actions.push("request_additional_info");
+            stepChanged = true;
+          }
+          if (step.step_order === 7 && !actions.includes("return")) {
+            actions.push("return");
+            stepChanged = true;
+          }
+          if (stepChanged) {
+            step.allowed_actions = actions;
+            updated = true;
+          }
+        }
+      }
+    }
+
     if (updated) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
     }
@@ -64,14 +125,20 @@ function setStoredSession(session: any | null) {
   try {
     if (session) {
       window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      // Also set cookie so Next.js middleware knows the user is logged in
-      document.cookie = `${SESSION_KEY}=${encodeURIComponent(JSON.stringify({
-        user: session.user,
-        profile: session.profile,
-      }))}; path=/; max-age=604800; SameSite=Lax`;
+      // Also set cookie in browser so Next.js middleware knows the user is logged in
+      if (typeof document !== "undefined") {
+        document.cookie = `${SESSION_KEY}=${encodeURIComponent(
+          JSON.stringify({
+            user: session.user,
+            profile: session.profile,
+          })
+        )}; path=/; max-age=604800; SameSite=Lax`;
+      }
     } else {
       window.localStorage.removeItem(SESSION_KEY);
-      document.cookie = `${SESSION_KEY}=; path=/; max-age=0; SameSite=Lax`;
+      if (typeof document !== "undefined") {
+        document.cookie = `${SESSION_KEY}=; path=/; max-age=0; SameSite=Lax`;
+      }
     }
   } catch (err) {
     console.error("Error setting session storage/cookie:", err);
@@ -208,6 +275,8 @@ class LocalQueryBuilder {
       if (item.document_id) {
         item.documents = db.documents.find((doc) => doc.id === item.document_id) || null;
       }
+    } else if (table === "document_attachments") {
+      item.uploaded_by_profile = db.profiles.find((p) => p.id === item.uploaded_by) || null;
     } else if (table === "notifications") {
       if (item.document_id) {
         item.documents = db.documents.find((doc) => doc.id === item.document_id) || null;
@@ -266,7 +335,12 @@ class LocalQueryBuilder {
       const upserted: any[] = [];
 
       for (const item of items) {
-        const idx = rows.findIndex((r) => (item.id && r.id === item.id) || (item.setting_key && r.setting_key === item.setting_key) || (item.department_code && r.department_code === item.department_code));
+        const idx = rows.findIndex(
+          (r) =>
+            (item.id && r.id === item.id) ||
+            (item.setting_key && r.setting_key === item.setting_key) ||
+            (item.department_code && r.department_code === item.department_code)
+        );
         if (idx >= 0) {
           rows[idx] = { ...rows[idx], ...item, updated_at: new Date().toISOString() };
           upserted.push(this.expandRow(this.tableName, rows[idx], db));
@@ -357,11 +431,9 @@ class LocalQueryBuilder {
 }
 
 export function createLocalClient() {
-  const currentSession = getStoredSession();
-
   return {
     auth: {
-      async signInWithPassword({ email, password }: { email: string; password?: string }) {
+      async signInWithPassword({ email }: { email: string; password?: string }) {
         const db = getLocalDB();
         const normalized = (email || "").trim().toLowerCase();
         const profile = db.profiles.find((p) => p.email.toLowerCase() === normalized);
@@ -440,6 +512,7 @@ export function createLocalClient() {
     async rpc(funcName: string, params: any) {
       if (funcName === "transition_document") {
         const db = getLocalDB();
+        const session = getStoredSession();
         const {
           p_document_id,
           p_action,
@@ -448,7 +521,11 @@ export function createLocalClient() {
           p_public_remarks,
           p_destination_department_id,
         } = params;
-        const effectiveUserId = p_user_id || currentSession?.user?.id;
+        const effectiveUserId = p_user_id || session?.user?.id;
+
+        if (!effectiveUserId) {
+          return { data: null, error: { message: "Unauthorized: User authentication required" } };
+        }
 
         const doc = db.documents.find((d) => d.id === p_document_id);
         if (!doc) {
@@ -468,24 +545,57 @@ export function createLocalClient() {
           archive: "archived",
         };
 
-        const newStatus = statusMap[p_action] || p_action;
+        const newStatus = statusMap[p_action];
+        if (!newStatus) {
+          return { data: null, error: { message: "Invalid action" } };
+        }
 
-        // Find next workflow step
+        // Find workflow steps
         const steps = db.workflow_steps
           .filter((s) => s.workflow_id === doc.workflow_template_id)
           .sort((a, b) => a.step_order - b.step_order);
 
         const currentStep = steps.find((s) => s.id === doc.current_step_id);
+
+        // Validate allowed actions when currentStep.allowed_actions is set
+        if (currentStep?.allowed_actions != null) {
+          const allowedActions = normalizeAllowedActions(currentStep.allowed_actions);
+          if (allowedActions.length > 0 && !allowedActions.includes(p_action)) {
+            return { data: null, error: { message: "Action not allowed at current workflow step" } };
+          }
+        }
+
+        // Require remarks for return, reject, and request_additional_info
+        const internalTrimmed = typeof p_internal_remarks === "string" ? p_internal_remarks.trim() : "";
+        const publicTrimmed = typeof p_public_remarks === "string" ? p_public_remarks.trim() : "";
+
+        if (
+          ["return", "reject", "request_additional_info"].includes(p_action) &&
+          !internalTrimmed &&
+          !publicTrimmed
+        ) {
+          return { data: null, error: { message: "Remarks are required for this action" } };
+        }
+
+        const isHoldOrReturn = p_action === "return" || p_action === "request_additional_info";
         const currentOrder = currentStep?.step_order || 0;
-        const nextStep = steps.find((s) => s.step_order > currentOrder) || null;
+        const nextStep = isHoldOrReturn ? null : steps.find((s) => s.step_order > currentOrder) || null;
 
         const prevStatus = doc.current_status;
         const originDeptId = doc.current_department_id;
-        const destinationDeptId = p_destination_department_id || nextStep?.assigned_department_id || originDeptId;
+        const destinationDeptId = isHoldOrReturn
+          ? doc.current_department_id
+          : p_destination_department_id || nextStep?.assigned_department_id || originDeptId;
 
-        // Update document
+        const resolvedPublicRemarks = isHoldOrReturn
+          ? publicTrimmed || internalTrimmed
+          : publicTrimmed || `Document status updated to ${newStatus}`;
+
+        const resolvedInternalRemarks = internalTrimmed || publicTrimmed || `Document ${newStatus}`;
+
+        // Update document (preserve current_step_id and current_department_id on return / request_additional_info)
         doc.current_status = newStatus;
-        if (nextStep) {
+        if (!isHoldOrReturn && nextStep) {
           doc.current_step_id = nextStep.id;
         }
         doc.current_department_id = destinationDeptId;
@@ -493,6 +603,8 @@ export function createLocalClient() {
         doc.updated_at = new Date().toISOString();
         if (["released", "archived", "rejected"].includes(newStatus)) {
           doc.completed_at = new Date().toISOString();
+        } else {
+          doc.completed_at = null;
         }
 
         // Add document log
@@ -505,20 +617,129 @@ export function createLocalClient() {
           origin_department_id: originDeptId,
           destination_department_id: destinationDeptId,
           handled_by: effectiveUserId,
-          internal_remarks: p_internal_remarks || `Document ${newStatus}`,
-          public_remarks: p_public_remarks || `Document status updated to ${newStatus}`,
+          internal_remarks: resolvedInternalRemarks,
+          public_remarks: resolvedPublicRemarks,
           created_at: new Date().toISOString(),
         });
 
         // Add notification for student
-        const studentProfile = db.profiles.find((p) => p.email === doc.student_email || p.student_id === doc.student_id);
+        const studentProfile = db.profiles.find(
+          (p) => p.email === doc.student_email || p.student_id === doc.student_id
+        );
         if (studentProfile) {
           db.notifications.push({
             id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
             user_id: studentProfile.id,
             document_id: doc.id,
-            title: `Document ${newStatus.replace("_", " ")}`,
-            message: p_public_remarks || `Your request (${doc.tracking_no}) status changed to ${newStatus}.`,
+            title: `Document ${newStatus.replace(/_/g, " ")}`,
+            message: resolvedPublicRemarks || `Your request (${doc.tracking_no}) status changed to ${newStatus}.`,
+            is_read: false,
+            created_at: new Date().toISOString(),
+          });
+        }
+
+        saveLocalDB(db);
+        return { data: true, error: null };
+      }
+
+      if (funcName === "resubmit_document") {
+        const db = getLocalDB();
+        const session = getStoredSession();
+        const { p_document_id, p_remarks, p_user_id } = params || {};
+        const effectiveUserId = p_user_id || session?.user?.id;
+
+        if (!effectiveUserId) {
+          return { data: null, error: { message: "Unauthorized: User authentication required" } };
+        }
+
+        const cleanRemarks = typeof p_remarks === "string" ? p_remarks.trim() : "";
+        if (!cleanRemarks) {
+          return { data: null, error: { message: "Please provide a response or summary of your resubmission" } };
+        }
+
+        const actingProfile = db.profiles.find((p) => p.id === effectiveUserId);
+        if (!actingProfile) {
+          return { data: null, error: { message: "User profile not found" } };
+        }
+
+        const doc = db.documents.find((d) => d.id === p_document_id);
+        if (!doc) {
+          return { data: null, error: { message: "Document not found" } };
+        }
+
+        const isOwnerStudent =
+          actingProfile.role === "student" &&
+          (actingProfile.student_id === doc.student_id ||
+            actingProfile.email.toLowerCase() === String(doc.student_email || "").toLowerCase());
+
+        if (!isOwnerStudent && actingProfile.role !== "system_admin") {
+          return {
+            data: null,
+            error: { message: "Unauthorized: Only the owning student can resubmit this document" },
+          };
+        }
+
+        if (!["returned", "additional_info_requested"].includes(doc.current_status)) {
+          return {
+            data: null,
+            error: { message: "Only returned or additional-info-requested documents can be resubmitted" },
+          };
+        }
+
+        const currentStep = db.workflow_steps.find((s) => s.id === doc.current_step_id);
+        const stepOrder = currentStep?.step_order ?? 1;
+        const prevStatus = doc.current_status;
+        const newStatus = stepOrder > 1 ? "under_review" : "submitted";
+
+        doc.current_status = newStatus;
+        doc.updated_at = new Date().toISOString();
+        doc.completed_at = null;
+
+        db.document_logs.push({
+          id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          document_id: doc.id,
+          action_taken: "submit",
+          previous_status: prevStatus,
+          new_status: newStatus,
+          origin_department_id: doc.current_department_id,
+          destination_department_id: doc.current_department_id,
+          handled_by: effectiveUserId,
+          internal_remarks: `Student resubmitted response: ${cleanRemarks}`,
+          public_remarks: cleanRemarks,
+          created_at: new Date().toISOString(),
+        });
+
+        // Notify active handlers for that step / department / college
+        if (currentStep?.assigned_role) {
+          const recipients = db.profiles.filter((p) => {
+            if (!p.is_active || p.role !== currentStep.assigned_role) return false;
+            if (currentStep.assigned_role === "department_chair") {
+              return p.department_id === (doc.current_department_id || doc.department_id);
+            }
+            if (currentStep.assigned_role === "college_dean") {
+              return p.college === doc.college;
+            }
+            return true;
+          });
+
+          for (const recipient of recipients) {
+            db.notifications.push({
+              id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              user_id: recipient.id,
+              document_id: doc.id,
+              title: "Student Resubmitted Document",
+              message: `Student ${doc.student_name} resubmitted ${doc.tracking_no}: ${cleanRemarks}`,
+              is_read: false,
+              created_at: new Date().toISOString(),
+            });
+          }
+        } else if (doc.current_handler_id) {
+          db.notifications.push({
+            id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+            user_id: doc.current_handler_id,
+            document_id: doc.id,
+            title: "Student Resubmitted Document",
+            message: `Student ${doc.student_name} resubmitted ${doc.tracking_no}: ${cleanRemarks}`,
             is_read: false,
             created_at: new Date().toISOString(),
           });
@@ -545,13 +766,49 @@ export function createLocalClient() {
     },
 
     storage: {
-      from(_bucket: string) {
+      from(bucket: string) {
         return {
-          async upload(path: string, _file: any) {
-            return { data: { path }, error: null };
+          async upload(path: string, file: Blob, _options?: any) {
+            try {
+              await putLocalFile(bucket, path, file);
+              return { data: { path }, error: null };
+            } catch (err: any) {
+              return { data: null, error: { message: err?.message || "Failed to store local file" } };
+            }
           },
+
+          async createSignedUrl(path: string, _expiresIn: number) {
+            if (!path) {
+              return { data: null, error: { message: "File path is required" } };
+            }
+            if (path.startsWith("/") || path.startsWith("http") || path.startsWith("blob:")) {
+              return { data: { signedUrl: path }, error: null };
+            }
+            const blobUrl = await createLocalFileUrl(bucket, path);
+            if (blobUrl) {
+              return { data: { signedUrl: blobUrl }, error: null };
+            }
+            const blob = await getLocalFileBlob(bucket, path);
+            if (blob) {
+              return { data: { signedUrl: `blob:local/${bucket}/${path}` }, error: null };
+            }
+            return { data: null, error: { message: "Local file not found in browser storage" } };
+          },
+
           getPublicUrl(path: string) {
+            if (path.startsWith("/") || path.startsWith("http") || path.startsWith("blob:")) {
+              return { data: { publicUrl: path } };
+            }
             return { data: { publicUrl: `/uploads/${path}` } };
+          },
+
+          async remove(paths: string[]) {
+            try {
+              await removeLocalFiles(bucket, paths);
+              return { data: paths.map((name) => ({ name })), error: null };
+            } catch (err: any) {
+              return { data: null, error: { message: err?.message || "Failed to remove local files" } };
+            }
           },
         };
       },
