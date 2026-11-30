@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/context/AuthContext";
 import { normalizeAllowedActions } from "@/lib/attachments";
 import { createClient } from "@/lib/supabase/client";
+import { deleteUnlessUsed } from "@/lib/admin";
 import { formatDate, cn } from "@/lib/utils";
 import Link from "next/link";
 import {
@@ -163,7 +164,7 @@ export default function AdminWorkflowsPage() {
                               <Edit className="h-4 w-4" />
                             </Link>
                           </Button>
-                          <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                          <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={async () => { if (!confirm("Delete this workflow?")) return; const sb = createClient(); const err = await deleteUnlessUsed("workflow_templates", wf.id, [["documents", "workflow_template_id"]]); if (err) alert(err); else await sb.from("workflow_steps").delete().eq("workflow_id", wf.id); fetchWorkflows(); }}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </TableCell>

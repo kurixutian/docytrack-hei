@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
+import { deleteUnlessUsed } from "@/lib/admin";
 import { formatDate, formatRelativeTime, getRoleLabel, cn } from "@/lib/utils";
 import Link from "next/link";
 import {
@@ -96,12 +97,21 @@ export default function AdminUsersPage() {
             <h1 className="text-2xl font-bold">User Management</h1>
             <p className="text-muted-foreground">Manage system users and their roles</p>
           </div>
+          <div className="flex gap-2">
+          {process.env.NEXT_PUBLIC_LOCAL_MODE === "true" && (
+            <Button variant="outline" onClick={() => {
+              if (!confirm("Reset all demo data (users, documents, etc.) to defaults?")) return;
+              localStorage.removeItem("docytrack_local_db_v1");
+              location.reload();
+            }}>Reset demo data</Button>
+          )}
           <Button asChild>
             <Link href="/admin/users/new">
               <UserPlus className="h-4 w-4 mr-2" />
               Add User
             </Link>
           </Button>
+          </div>
         </div>
 
         <Card>
@@ -119,7 +129,7 @@ export default function AdminUsersPage() {
             </div>
 
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList className="grid w-full grid-cols-3">
+              <TabsList className="w-full">
                 {roleTabs.map((tab) => (
                   <TabsTrigger key={tab.value} value={tab.value}>{tab.label}</TabsTrigger>
                 ))}
@@ -176,7 +186,7 @@ export default function AdminUsersPage() {
                                     <Edit className="h-4 w-4" />
                                   </Link>
                                 </Button>
-                                <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                                <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={async () => { if (!confirm("Delete this record?")) return; const err = await deleteUnlessUsed("profiles", user.id, [["documents", "uploaded_by"]]); if (err) alert(err); fetchUsers(); }}>
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
                               </TableCell>

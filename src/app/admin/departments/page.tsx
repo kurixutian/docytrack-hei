@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
+import { deleteUnlessUsed } from "@/lib/admin";
 import { formatDate, cn } from "@/lib/utils";
 import Link from "next/link";
 import {
@@ -133,7 +134,7 @@ export default function AdminDepartmentsPage() {
                               <Edit className="h-4 w-4" />
                             </Link>
                           </Button>
-                          <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                          <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={async () => { if (!confirm("Delete this record?")) return; const err = await deleteUnlessUsed("departments", dept.id, [["profiles", "department_id"], ["courses", "department_id"]]); if (err) alert(err); fetchDepartments(); }}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </TableCell>

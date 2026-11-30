@@ -9,6 +9,7 @@ import {
 
 const STORAGE_KEY = "docytrack_local_db_v1";
 const SESSION_KEY = "docytrack_local_session";
+const DEMO_PASSWORD = "demo123456";
 
 // Helper to get DB safely in browser or SSR
 function getLocalDB(): MockDB {
@@ -83,6 +84,14 @@ function getLocalDB(): MockDB {
             updated = true;
           }
         }
+      }
+    }
+
+    // Migrate the old demo student ID to the 00-0000 format
+    for (const row of [...(parsed.profiles || []), ...(parsed.documents || [])]) {
+      if (row.student_id === "2021-00123") {
+        row.student_id = "21-0123";
+        updated = true;
       }
     }
 
@@ -385,6 +394,10 @@ class LocalQueryBuilder {
 
     // Handle DELETE
     if (this.isDelete) {
+      if (this.filters.length === 0) {
+        resolve({ data: null, error: { message: "Delete requires a filter" } });
+        return;
+      }
       const remaining = rows.filter((r) => !this.filters.every((f) => f(r)));
       db[this.tableName] = remaining;
       saveLocalDB(db);
@@ -433,7 +446,11 @@ class LocalQueryBuilder {
 export function createLocalClient() {
   return {
     auth: {
-      async signInWithPassword({ email }: { email: string; password?: string }) {
+      async signInWithPassword({ email, password }: { email: string; password?: string }) {
+        // shortcut: one shared demo password, session cookie is still unsigned, use Supabase for real auth
+        if (password !== DEMO_PASSWORD) {
+          return { data: null, error: { message: "Invalid login credentials." } };
+        }
         const db = getLocalDB();
         const normalized = (email || "").trim().toLowerCase();
         const profile = db.profiles.find((p) => p.email.toLowerCase() === normalized);

@@ -7,6 +7,8 @@ import {
   getStatusColor,
   getRoleLabel,
   calculateDaysRemaining,
+  formatStudentId,
+  splitFullName,
 } from "../src/lib/utils";
 
 test("generateTrackingNumber produces valid format", () => {
@@ -46,4 +48,16 @@ test("calculateDaysRemaining calculates day difference correctly", () => {
   const future = new Date(Date.now() + 86400000 * 3);
   const remaining = calculateDaysRemaining(future);
   assert.ok(remaining >= 2 && remaining <= 4);
+});
+
+test("formatStudentId keeps digits only and inserts the dash", () => {
+  assert.equal(formatStudentId("240001"), "24-0001");
+  assert.equal(formatStudentId("24-00019999"), "24-0001");
+  assert.equal(formatStudentId("2"), "2");
+});
+
+test("splitFullName handles one, two and many words", () => {
+  assert.deepEqual(splitFullName("Juan"), { first: "Juan", middle: "", last: "" });
+  assert.deepEqual(splitFullName("Juan Cruz"), { first: "Juan", middle: "", last: "Cruz" });
+  assert.deepEqual(splitFullName("Juan Dela Santos Cruz"), { first: "Juan", middle: "Dela Santos", last: "Cruz" });
 });

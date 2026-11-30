@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizeAllowedActions } from "@/lib/attachments";
+
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -200,7 +202,7 @@ export function DocumentDetailPage() {
   const getAllowedActions = () => {
     const currentStep = getCurrentStep();
     if (!currentStep?.allowed_actions) return roleActions[profile?.role || ""] || [];
-    return Object.keys(currentStep.allowed_actions).filter(key => currentStep.allowed_actions[key]);
+    return normalizeAllowedActions(currentStep.allowed_actions);
   };
 
   const handleAction = async (action: string) => {
@@ -383,7 +385,7 @@ export function DocumentDetailPage() {
                   )}
                 </div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {allowedActions.map((action) => (
                   <AlertDialog key={action}>
                     <AlertDialogTrigger asChild>
@@ -403,7 +405,7 @@ export function DocumentDetailPage() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>Confirm {actionLabels[action] || action}</AlertDialogTitle>
                         <AlertDialogDescription>
-                          Are you sure you want to {actionLabels[action].toLowerCase()} this document?
+                          Are you sure you want to {(actionLabels[action] || action).toLowerCase()} this document?
                           {requiresRemarks(action) && " This action requires remarks."}
                         </AlertDialogDescription>
                       </AlertDialogHeader>

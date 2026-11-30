@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { isLocalMode } from '@/lib/supabase/mode';
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({
@@ -7,11 +8,6 @@ export async function middleware(request: NextRequest) {
       headers: request.headers,
     },
   });
-
-  const isLocalMode =
-    process.env.NEXT_PUBLIC_LOCAL_MODE === 'true' ||
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL.includes('your-project');
 
   if (isLocalMode) {
     const localSessionRaw = request.cookies.get('docytrack_local_session')?.value;

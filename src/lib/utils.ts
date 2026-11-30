@@ -117,3 +117,15 @@ export function calculateProcessingDays(submittedAt: string | Date, completedAt?
   const diffMs = end.getTime() - start.getTime();
   return Math.floor(diffMs / (1000 * 60 * 60 * 24));
 }
+// "240001" -> "24-0001"
+export function formatStudentId(v: string): string {
+  return v.replace(/\D/g, "").slice(0, 6).replace(/^(\d{2})(\d)/, "$1-$2");
+}
+
+export const STUDENT_ID_PATTERN = /^\d{2}-\d{4}$/;
+
+// shortcut: a multi-word first name reads as first + middle, add name columns if that matters
+export function splitFullName(full: string): { first: string; middle: string; last: string } {
+  const parts = (full || "").trim().split(/\s+/).filter(Boolean);
+  return { first: parts[0] || "", middle: parts.slice(1, -1).join(" "), last: parts.length > 1 ? parts[parts.length - 1] : "" };
+}
