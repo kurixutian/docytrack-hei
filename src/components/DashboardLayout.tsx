@@ -144,7 +144,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 border-r border-white/15 bg-[#0F295C]/75 backdrop-blur-xl text-white transition-all duration-300",
+          "fixed inset-y-0 left-0 z-50 border-r border-white/15 bg-[#0F295C] text-white transition-all duration-300",
           collapsed ? "w-16" : "w-64",
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
