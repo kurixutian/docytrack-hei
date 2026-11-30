@@ -161,7 +161,10 @@ function TrackPageContent() {
       setWorkflowSteps(stepsData);
       setDocType(typeData);
       setCurrentDept(deptData);
-      router.push(`/track?tracking=${cleanTracking}`);
+      // Keep a successful lookup from adding a duplicate history entry. This
+      // lets Back return to the page that opened tracking (including the
+      // request confirmation flow) instead of reopening the same lookup.
+      router.replace(`/track?tracking=${encodeURIComponent(cleanTracking)}`);
     } catch (err) {
       setError("Document not found. Please check your tracking number and try again.");
       setDocument(null);
@@ -385,7 +388,7 @@ function TrackPageContent() {
                           </div>
                           {isCurrent && log && (
                             <p className="text-sm text-primary mt-1">
-                              Current handler action: {log.action_taken.replace('_', ' ')}
+                              Current handler action: {(log.action_taken || "update").replace(/_/g, ' ')}
                             </p>
                           )}
                           {log?.public_remarks && (
@@ -441,7 +444,7 @@ function TrackPageContent() {
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between">
-                                <h4 className="font-medium capitalize">{log.action_taken.replace('_', ' ')}</h4>
+                                <h4 className="font-medium capitalize">{(log.action_taken || "update").replace(/_/g, ' ')}</h4>
                                 <span className="text-sm text-muted-foreground">{formatDateTime(log.created_at)}</span>
                               </div>
                               <p className="text-sm text-muted-foreground">

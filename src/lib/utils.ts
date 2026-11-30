@@ -6,8 +6,15 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatDate(date: string | Date, options?: Intl.DateTimeFormatOptions) {
-  const d = typeof date === 'string' ? new Date(date) : date;
+function parseDate(date: string | Date | null | undefined): Date | null {
+  if (!date) return null;
+  const parsed = typeof date === 'string' ? new Date(date) : date;
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function formatDate(date: string | Date | null | undefined, options?: Intl.DateTimeFormatOptions) {
+  const d = parseDate(date);
+  if (!d) return '—';
   return d.toLocaleDateString('en-PH', {
     year: 'numeric',
     month: 'short',
@@ -16,8 +23,9 @@ export function formatDate(date: string | Date, options?: Intl.DateTimeFormatOpt
   });
 }
 
-export function formatDateTime(date: string | Date) {
-  const d = typeof date === 'string' ? new Date(date) : date;
+export function formatDateTime(date: string | Date | null | undefined) {
+  const d = parseDate(date);
+  if (!d) return '—';
   return d.toLocaleString('en-PH', {
     year: 'numeric',
     month: 'short',
@@ -27,8 +35,9 @@ export function formatDateTime(date: string | Date) {
   });
 }
 
-export function formatRelativeTime(date: string | Date) {
-  const d = typeof date === 'string' ? new Date(date) : date;
+export function formatRelativeTime(date: string | Date | null | undefined) {
+  const d = parseDate(date);
+  if (!d) return '—';
   return formatDistanceToNow(d, { addSuffix: true });
 }
 

@@ -95,6 +95,16 @@ function getLocalDB(): MockDB {
       }
     }
 
+    // Older local-mode document rows may predate submitted_at. Preserve the
+    // closest available timestamp so tracking can show when each request was
+    // created instead of rendering an empty date.
+    for (const row of parsed.documents || []) {
+      if (!row.submitted_at) {
+        row.submitted_at = row.created_at || row.updated_at || new Date().toISOString();
+        updated = true;
+      }
+    }
+
     if (updated) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
     }
@@ -325,6 +335,7 @@ class LocalQueryBuilder {
           id: rawItem.id || `loc-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
           created_at: rawItem.created_at || new Date().toISOString(),
           updated_at: new Date().toISOString(),
+          ...(this.tableName === "documents" ? { submitted_at: rawItem.submitted_at || new Date().toISOString() } : {}),
           ...rawItem,
         };
         rows.push(newItem);
