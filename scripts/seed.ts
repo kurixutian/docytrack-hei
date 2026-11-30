@@ -22,18 +22,6 @@ const departments = [
     college: 'College of Computer Studies',
     office_location: 'CCS Building, Room 203',
   },
-  {
-    department_code: 'MATH',
-    department_name: 'Department of Mathematics',
-    college: 'College of Science',
-    office_location: 'Science Building, Room 101',
-  },
-  {
-    department_code: 'PHYS',
-    department_name: 'Department of Physics',
-    college: 'College of Science',
-    office_location: 'Science Building, Room 102',
-  },
 ];
 
 const documentTypes = [
