@@ -25,6 +25,7 @@ export default function ProfilePage() {
   const { profile, refreshProfile } = useAuth();
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [departmentLabel, setDepartmentLabel] = useState("");
   const [formData, setFormData] = useState({
     full_name: profile?.full_name || "",
     email: profile?.email || "",
@@ -42,6 +43,25 @@ export default function ProfilePage() {
       });
     }
   }, [profile]);
+
+  useEffect(() => {
+    let active = true;
+    if (!profile?.department_id) {
+      setDepartmentLabel("");
+      return;
+    }
+
+    createClient()
+      .from("departments")
+      .select("department_name, department_code")
+      .eq("id", profile.department_id)
+      .single()
+      .then(({ data }) => {
+        if (active && data) setDepartmentLabel(`${data.department_name} (${data.department_code})`);
+      });
+
+    return () => { active = false; };
+  }, [profile?.department_id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,7 +210,7 @@ export default function ProfilePage() {
                   </div>
                   <div>
                     <p className="font-medium">Department</p>
-                    <p className="text-muted-foreground">{profile?.department_id}</p>
+                    <p className="text-muted-foreground">{departmentLabel || profile?.department_id}</p>
                   </div>
                 </div>
               )}

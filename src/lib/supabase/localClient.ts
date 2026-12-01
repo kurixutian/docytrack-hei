@@ -169,6 +169,48 @@ function getLocalDB(): MockDB {
       }
     }
 
+    // Keep the built-in demo accounts and their sample requests centered on BSIT.
+    const demoStudent = parsed.profiles.find((profile: any) => profile.email === "student@demo.edu");
+    if (demoStudent && (demoStudent.program === "BS Computer Science" || demoStudent.department_id === "dept-cs-001")) {
+      demoStudent.program = "BS Information Technology";
+      demoStudent.department_id = "dept-it-002";
+      updated = true;
+    }
+    const demoChair = parsed.profiles.find((profile: any) => profile.email === "chair@demo.edu");
+    if (demoChair?.department_id === "dept-cs-001") {
+      demoChair.department_id = "dept-it-002";
+      updated = true;
+    }
+    const demoDocumentIds = new Set(["doc-001", "doc-002", "doc-003", "doc-004", "doc-005"]);
+    for (const doc of parsed.documents) {
+      if (!demoDocumentIds.has(doc.id)) continue;
+      if (doc.department_id === "dept-cs-001" || doc.program === "BS Computer Science") {
+        doc.department_id = "dept-it-002";
+        doc.program = "BS Information Technology";
+        updated = true;
+      }
+      if (doc.current_department_id === "dept-cs-001") {
+        doc.current_department_id = "dept-it-002";
+        updated = true;
+      }
+      const purpose = String(doc.purpose || "").replace("CS 305", "IT 305").replace("CS 204", "IT 204").replace("BSCS", "BSIT").replace("CS laboratory", "IT laboratory");
+      const additionalInfo = String(doc.additional_info || "").replace("CS3A", "IT3A");
+      if (purpose !== doc.purpose || additionalInfo !== doc.additional_info) {
+        doc.purpose = purpose;
+        doc.additional_info = additionalInfo;
+        updated = true;
+      }
+    }
+    for (const log of parsed.document_logs) {
+      if (!demoDocumentIds.has(log.document_id)) continue;
+      for (const field of ["origin_department_id", "destination_department_id"]) {
+        if (log[field] === "dept-cs-001") {
+          log[field] = "dept-it-002";
+          updated = true;
+        }
+      }
+    }
+
     // Migrate the old demo student ID to the 00-0000 format
     for (const row of [...(parsed.profiles || []), ...(parsed.documents || [])]) {
       if (row.student_id === "2021-00123") {
