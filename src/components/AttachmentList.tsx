@@ -77,12 +77,20 @@ export function AttachmentList({
     );
   }
 
-  const orderedAttachments = highlightRelease
-    ? [
-        ...attachments.filter((att) => att.category === "release"),
-        ...attachments.filter((att) => att.category !== "release"),
-      ]
-    : attachments;
+  const categoryOrder: Record<AttachmentCategory, number> = {
+    release: 0,
+    review: 1,
+    resubmission: 2,
+    submission: 3,
+  };
+  const orderedAttachments = [...attachments].sort((a, b) => {
+    if (highlightRelease) {
+      const releaseOrder = Number(b.category === "release") - Number(a.category === "release");
+      if (releaseOrder) return releaseOrder;
+    }
+    return categoryOrder[a.category] - categoryOrder[b.category] ||
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
 
   const handleOpenAttachment = async (att: DocumentAttachmentRow) => {
     setOpenError(null);

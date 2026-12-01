@@ -465,7 +465,7 @@ export function DocumentDetailPage() {
           <CardHeader>
             <CardTitle>Request Files</CardTitle>
             <CardDescription>
-              View or download the submitted files. To edit a PDF, download it, edit it in a PDF editor, then upload the reviewed copy here. The original remains attached.
+              The system does not add signatures to PDFs. Download the file, sign it in your PDF editor, then upload the signed copy here before forwarding. The original stays attached, and the next office can download the reviewed copy.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
