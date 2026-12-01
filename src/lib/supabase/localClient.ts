@@ -68,6 +68,40 @@ function getLocalDB(): MockDB {
     // Backfill request_additional_info on existing workflow_steps 4 and 7
     if (Array.isArray(parsed.workflow_steps)) {
       for (const step of parsed.workflow_steps) {
+        const stepName = String(step.step_name || "").toLowerCase();
+        const originalActions = normalizeAllowedActions(step.allowed_actions);
+        if (step.assigned_role === "department_chair" && stepName === "received by department") {
+          const actions = originalActions.filter((action) => action !== "start_review");
+          if (actions.length !== originalActions.length) {
+            step.allowed_actions = actions;
+            updated = true;
+          }
+        } else if (step.assigned_role === "department_chair" && stepName === "under review") {
+          if (!originalActions.includes("start_review")) {
+            step.allowed_actions = ["start_review", ...originalActions];
+            updated = true;
+          }
+        } else if (step.assigned_role === "college_dean" && stepName === "received by college dean") {
+          const actions = originalActions.filter((action) => action !== "start_review");
+          if (actions.length !== originalActions.length) {
+            step.allowed_actions = actions;
+            updated = true;
+          }
+        } else if (step.assigned_role === "college_dean" && stepName === "dean action taken") {
+          const actions = [...originalActions];
+          let changed = false;
+          for (const action of ["start_review", "approve", "reject", "request_additional_info"]) {
+            if (!actions.includes(action)) {
+              actions.push(action);
+              changed = true;
+            }
+          }
+          if (changed) {
+            step.allowed_actions = actions;
+            updated = true;
+          }
+        }
+
         if ((step.step_order === 4 || step.step_order === 7) && step.allowed_actions) {
           const actions = normalizeAllowedActions(step.allowed_actions);
           let stepChanged = false;
@@ -103,6 +137,20 @@ function getLocalDB(): MockDB {
           .sort((a: any, b: any) => a.step_order - b.step_order)[0];
         if (deanStep) {
           doc.current_step_id = deanStep.id;
+          updated = true;
+        }
+      }
+
+      // Mark old approvals as completed and route those requests to the Registrar.
+      for (const doc of parsed.documents) {
+        if (doc.current_status !== "approved" || !doc.current_step_id) continue;
+        const currentStep = parsed.workflow_steps.find((step: any) => step.id === doc.current_step_id);
+        if (currentStep?.assigned_role !== "college_dean") continue;
+        const registrarStep = parsed.workflow_steps
+          .filter((step: any) => step.workflow_id === doc.workflow_template_id && step.step_order > currentStep.step_order && step.assigned_role === "university_registrar")
+          .sort((a: any, b: any) => a.step_order - b.step_order)[0];
+        if (registrarStep) {
+          doc.current_step_id = registrarStep.id;
           updated = true;
         }
       }
@@ -637,29 +685,41 @@ export function createLocalClient() {
           return { data: null, error: { message: "Remarks are required for this action" } };
         }
 
-        const isHoldOrReturn = p_action === "return" || p_action === "request_additional_info";
+        if (p_action === "start_review" && doc.current_status !== "received") {
+          return { data: null, error: { message: "Receive the document before starting review" } };
+        }
+        if (p_action === "endorse" && doc.current_status !== "under_review") {
+          return { data: null, error: { message: "Start review before endorsing the document" } };
+        }
+        if (p_action === "approve" && actingProfile?.role === "college_dean" && doc.current_status !== "under_review") {
+          return { data: null, error: { message: "Start review before approving the document" } };
+        }
+
+        const preserveStep = ["return", "request_additional_info", "start_review"].includes(p_action);
         const currentOrder = currentStep?.step_order || 0;
-        const nextStep = isHoldOrReturn
+        const nextStep = preserveStep
           ? null
           : p_action === "endorse"
             ? steps.find((s) => s.step_order > currentOrder && s.assigned_role === "college_dean") || steps.find((s) => s.step_order > currentOrder) || null
-            : steps.find((s) => s.step_order > currentOrder) || null;
+            : p_action === "approve" && actingProfile?.role === "college_dean"
+              ? steps.find((s) => s.step_order > currentOrder && s.assigned_role === "university_registrar") || steps.find((s) => s.step_order > currentOrder) || null
+              : steps.find((s) => s.step_order > currentOrder) || null;
 
         const prevStatus = doc.current_status;
         const originDeptId = doc.current_department_id;
-        const destinationDeptId = isHoldOrReturn
+        const destinationDeptId = preserveStep
           ? doc.current_department_id
           : p_destination_department_id || nextStep?.assigned_department_id || originDeptId;
 
-        const resolvedPublicRemarks = isHoldOrReturn
+        const resolvedPublicRemarks = ["return", "request_additional_info"].includes(p_action)
           ? publicTrimmed || internalTrimmed
           : publicTrimmed || `Document status updated to ${newStatus}`;
 
         const resolvedInternalRemarks = internalTrimmed || publicTrimmed || `Document ${newStatus}`;
 
-        // Update document (preserve current_step_id and current_department_id on return / request_additional_info)
+        // Starting review changes status while keeping the current reviewer step.
         doc.current_status = newStatus;
-        if (!isHoldOrReturn && nextStep) {
+        if (!preserveStep && nextStep) {
           doc.current_step_id = nextStep.id;
         }
         doc.current_department_id = destinationDeptId;

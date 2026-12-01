@@ -1,6 +1,12 @@
 "use client";
 
-import { normalizeAllowedActions } from "@/lib/attachments";
+import {
+  ATTACHMENT_BUCKET,
+  buildAttachmentStoragePath,
+  DocumentAttachmentRow,
+  normalizeAllowedActions,
+  validateAttachmentFiles,
+} from "@/lib/attachments";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -15,6 +21,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
+import { AttachmentList } from "@/components/AttachmentList";
+import { FileUploadField } from "@/components/FileUploadField";
 import { formatDate, formatDateTime, formatRelativeTime, getStatusLabel, getStatusColor, cn } from "@/lib/utils";
 import Link from "next/link";
 import {
@@ -90,6 +98,17 @@ interface WorkflowStep {
   expected_duration_days: number | null;
 }
 
+function getAttachmentMimeType(file: File): string {
+  if (file.type?.trim()) return file.type.trim();
+  const lowerName = file.name.toLowerCase();
+  if (lowerName.endsWith(".pdf")) return "application/pdf";
+  if (lowerName.endsWith(".png")) return "image/png";
+  if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) return "image/jpeg";
+  if (lowerName.endsWith(".doc")) return "application/msword";
+  if (lowerName.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  return "application/octet-stream";
+}
+
 const roleActions: Record<string, string[]> = {
   department_chair: ["receive", "start_review", "endorse", "forward", "return", "request_additional_info"],
   college_dean: ["receive", "start_review", "approve", "reject", "return", "forward"],
@@ -125,6 +144,10 @@ export function DocumentDetailPage() {
   const [document, setDocument] = useState<Document | null>(null);
   const [logs, setLogs] = useState<DocumentLog[]>([]);
   const [workflowSteps, setWorkflowSteps] = useState<WorkflowStep[]>([]);
+  const [attachments, setAttachments] = useState<DocumentAttachmentRow[]>([]);
+  const [reviewFiles, setReviewFiles] = useState<File[]>([]);
+  const [reviewUploadError, setReviewUploadError] = useState<string | null>(null);
+  const [reviewUploadLoading, setReviewUploadLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("timeline");
@@ -153,13 +176,26 @@ export function DocumentDetailPage() {
     if (error || !doc) return;
     setDocument(doc as Document);
 
-    const [logsData, stepsData] = await Promise.all([
+    const [logsData, stepsData, attachmentsData] = await Promise.all([
       fetchLogs(doc.id),
       fetchWorkflowSteps(doc.workflow_template_id),
+      fetchAttachments(doc.id),
     ]);
     setLogs(logsData);
     setWorkflowSteps(stepsData);
+    setAttachments(attachmentsData);
     setLoading(false);
+  };
+
+  const fetchAttachments = async (documentId: string) => {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("document_attachments")
+      .select("*, uploaded_by_profile:profiles!document_attachments_uploaded_by_fkey ( full_name, role )")
+      .eq("document_id", documentId)
+      .order("created_at", { ascending: true });
+    if (error) return [];
+    return data as DocumentAttachmentRow[];
   };
 
   const fetchLogs = async (documentId: string) => {
@@ -202,8 +238,15 @@ export function DocumentDetailPage() {
   const getAllowedActions = () => {
     const currentStep = getCurrentStep();
     if (profile?.role !== "system_admin" && currentStep?.assigned_role && currentStep.assigned_role !== profile?.role) return [];
-    if (!currentStep?.allowed_actions) return roleActions[profile?.role || ""] || [];
-    return normalizeAllowedActions(currentStep.allowed_actions);
+    const actions = currentStep?.allowed_actions
+      ? normalizeAllowedActions(currentStep.allowed_actions)
+      : roleActions[profile?.role || ""] || [];
+    return actions.filter((action) => {
+      if (action === "start_review") return document?.current_status === "received";
+      if (action === "endorse") return document?.current_status === "under_review";
+      if (action === "approve" && profile?.role === "college_dean") return document?.current_status === "under_review";
+      return true;
+    });
   };
 
   const handleAction = async (action: string) => {
@@ -232,11 +275,64 @@ export function DocumentDetailPage() {
       setShowActionDialog(null);
       setActionRemarks("");
       setPublicRemarks("");
+      await fetchDocument();
       router.refresh();
     } catch (err: any) {
       alert(err.message || "Failed to perform action");
     } finally {
       setActionLoading(null);
+    }
+  };
+
+  const handleUploadReviewedFiles = async () => {
+    if (!document || !profile || reviewFiles.length === 0) return;
+    const validationError = validateAttachmentFiles(reviewFiles);
+    if (validationError) {
+      setReviewUploadError(validationError);
+      return;
+    }
+
+    setReviewUploadError(null);
+    setReviewUploadLoading(true);
+    const uploadedPaths: string[] = [];
+    try {
+      const supabase = createClient();
+      const attachmentRows = [];
+      for (const file of reviewFiles) {
+        const filePath = buildAttachmentStoragePath(document.id, file.name);
+        const mimeType = getAttachmentMimeType(file);
+        const { error: uploadError } = await supabase.storage
+          .from(ATTACHMENT_BUCKET)
+          .upload(filePath, file, { contentType: mimeType, upsert: false });
+        if (uploadError) {
+          throw new Error(`Could not upload "${file.name}": ${uploadError.message || "Storage error"}`);
+        }
+        uploadedPaths.push(filePath);
+        attachmentRows.push({
+          document_id: document.id,
+          uploaded_by: profile.id,
+          uploader_role: profile.role,
+          category: "review" as const,
+          file_name: file.name,
+          file_path: filePath,
+          file_size: file.size,
+          mime_type: mimeType,
+        });
+      }
+
+      const { error: insertError } = await supabase.from("document_attachments").insert(attachmentRows);
+      if (insertError) throw new Error(insertError.message || "Could not save the reviewed files.");
+
+      setReviewFiles([]);
+      await fetchDocument();
+    } catch (err: any) {
+      if (uploadedPaths.length > 0) {
+        const supabase = createClient();
+        await supabase.storage.from(ATTACHMENT_BUCKET).remove(uploadedPaths).catch(() => {});
+      }
+      setReviewUploadError(err?.message || "Could not upload reviewed files.");
+    } finally {
+      setReviewUploadLoading(false);
     }
   };
 
@@ -270,6 +366,15 @@ export function DocumentDetailPage() {
 
   const allowedActions = getAllowedActions();
   const currentStep = getCurrentStep();
+  const canUploadReviewedFiles = Boolean(
+    profile && (
+      profile.role === "system_admin" ||
+      (currentStep?.assigned_role === profile.role &&
+        (profile.role !== "department_chair" ||
+          currentStep.assigned_department_id === profile.department_id ||
+          (!currentStep.assigned_department_id && document.current_department_id === profile.department_id)))
+    )
+  );
 
   return (
     <DashboardLayout>
@@ -353,6 +458,34 @@ export function DocumentDetailPage() {
                 <p className="font-medium">{document.completed_at ? formatDateTime(document.completed_at) : "Not completed"}</p>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Request Files</CardTitle>
+            <CardDescription>
+              View or download the submitted files. To edit a PDF, download it, edit it in a PDF editor, then upload the reviewed copy here. The original remains attached.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <AttachmentList attachments={attachments} />
+            {canUploadReviewedFiles && (
+              <div className="space-y-3 border-t pt-4">
+                <FileUploadField
+                  files={reviewFiles}
+                  onChange={setReviewFiles}
+                  label="Reviewed files"
+                  helperText="Upload the processed copy for the next office. PDF, image, and Word files up to 10 MB each."
+                  disabled={reviewUploadLoading}
+                />
+                {reviewUploadError && <p role="alert" className="text-sm text-destructive">{reviewUploadError}</p>}
+                <Button type="button" onClick={() => void handleUploadReviewedFiles()} disabled={reviewUploadLoading || reviewFiles.length === 0}>
+                  {reviewUploadLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  Upload reviewed files
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
 

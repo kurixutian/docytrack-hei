@@ -167,7 +167,7 @@ export function generateInitialMockData(): MockDB {
         step_name: "Received by Department",
         assigned_role: "department_chair",
         assigned_department_id: "dept-cs-001",
-        allowed_actions: ["receive", "start_review", "return", "request_additional_info"],
+        allowed_actions: ["receive", "return", "request_additional_info"],
         expected_duration_days: 2,
       },
       {
@@ -177,7 +177,7 @@ export function generateInitialMockData(): MockDB {
         step_name: "Under Review",
         assigned_role: "department_chair",
         assigned_department_id: "dept-cs-001",
-        allowed_actions: ["endorse", "forward", "return", "request_additional_info"],
+        allowed_actions: ["start_review", "endorse", "forward", "return", "request_additional_info"],
         expected_duration_days: 3,
       },
       {
@@ -197,7 +197,7 @@ export function generateInitialMockData(): MockDB {
         step_name: "Received by College Dean",
         assigned_role: "college_dean",
         assigned_department_id: null,
-        allowed_actions: ["receive", "start_review", "approve", "reject", "return", "request_additional_info"],
+        allowed_actions: ["receive", "return", "request_additional_info"],
         expected_duration_days: 3,
       },
       {
@@ -207,7 +207,7 @@ export function generateInitialMockData(): MockDB {
         step_name: "Dean Action Taken",
         assigned_role: "college_dean",
         assigned_department_id: null,
-        allowed_actions: ["forward", "return"],
+        allowed_actions: ["start_review", "approve", "reject", "forward", "return", "request_additional_info"],
         expected_duration_days: 1,
       },
       {

@@ -27,7 +27,7 @@ ALTER TABLE documents
 -- 3. Create attachment_category enum (idempotent)
 DO $$
 BEGIN
-  CREATE TYPE attachment_category AS ENUM ('submission', 'resubmission', 'release');
+  CREATE TYPE attachment_category AS ENUM ('submission', 'resubmission', 'review', 'release');
 EXCEPTION
   WHEN duplicate_object THEN NULL;
 END $$;
@@ -75,13 +75,22 @@ CREATE POLICY "Students can insert submission and resubmission attachments" ON d
   );
 
 DROP POLICY IF EXISTS "Staff can insert release attachments" ON document_attachments;
-CREATE POLICY "Staff can insert release attachments" ON document_attachments
+DROP POLICY IF EXISTS "Staff can insert reviewed or release attachments" ON document_attachments;
+CREATE POLICY "Staff can insert reviewed or release attachments" ON document_attachments
   FOR INSERT TO authenticated
   WITH CHECK (
     uploaded_by = (select auth.uid())
     AND uploader_role IN ('department_chair', 'college_dean', 'university_registrar', 'system_admin')
-    AND category = 'release'
+    AND category IN ('review', 'release')
     AND can_access_document((select auth.uid()), document_id)
+    AND EXISTS (
+      SELECT 1
+      FROM documents d
+      JOIN workflow_steps ws ON ws.id = d.current_step_id
+      JOIN profiles p ON p.id = (select auth.uid())
+      WHERE d.id = document_attachments.document_id
+        AND (p.role = 'system_admin' OR ws.assigned_role = p.role)
+    )
   );
 
 -- 6. Seed private storage bucket document-files and storage policies on storage.objects
@@ -174,6 +183,16 @@ SET allowed_actions = CASE
 END
 WHERE step_order = 7
   AND allowed_actions IS NOT NULL;
+
+-- Keep receipt and review as separate progress stages in the standard routes.
+UPDATE workflow_steps SET allowed_actions = '["receive", "return", "request_additional_info"]'::jsonb
+WHERE assigned_role = 'department_chair' AND step_name = 'Received by Department';
+UPDATE workflow_steps SET allowed_actions = '["start_review", "endorse", "forward", "return", "request_additional_info"]'::jsonb
+WHERE assigned_role = 'department_chair' AND step_name = 'Under Review';
+UPDATE workflow_steps SET allowed_actions = '["receive", "return", "request_additional_info"]'::jsonb
+WHERE assigned_role = 'college_dean' AND step_name = 'Received by College Dean';
+UPDATE workflow_steps SET allowed_actions = '["start_review", "approve", "reject", "forward", "return", "request_additional_info"]'::jsonb
+WHERE assigned_role = 'college_dean' AND step_name = 'Dean Action Taken';
 
 -- 8. Seed standard document_types with requirements, requires_attachment, template_file_name, and template_file_path
 UPDATE document_types
@@ -299,6 +318,16 @@ BEGIN
     RAISE EXCEPTION 'This document is assigned to another office';
   END IF;
 
+  IF p_action = 'start_review' AND v_document.current_status <> 'received' THEN
+    RAISE EXCEPTION 'Receive the document before starting review';
+  END IF;
+  IF p_action = 'endorse' AND v_document.current_status <> 'under_review' THEN
+    RAISE EXCEPTION 'Start review before endorsing the document';
+  END IF;
+  IF p_action = 'approve' AND v_user_role = 'college_dean' AND v_document.current_status <> 'under_review' THEN
+    RAISE EXCEPTION 'Start review before approving the document';
+  END IF;
+
   -- Check if action is allowed for current step (supports both JSON array and JSON object map)
   IF v_current_step.allowed_actions IS NOT NULL THEN
     v_allowed_actions := v_current_step.allowed_actions;
@@ -371,22 +400,23 @@ BEGIN
 
   v_origin_department_id := v_document.current_department_id;
 
-  IF p_action IN ('return', 'request_additional_info') THEN
-    -- Preserve current workflow step and department so student resubmission resumes at the same reviewer
+  IF p_action IN ('return', 'request_additional_info', 'start_review') THEN
+    -- Preserve the current reviewer step when review starts or a request is returned.
     v_target_step_id := v_document.current_step_id;
     v_target_department_id := v_document.current_department_id;
   ELSE
-    -- Endorse directly to the next Dean step, skipping Chair-only endorsement
-    -- checkpoints. Other actions advance to the immediate next step.
+    -- Endorse directly to the Dean and approve directly to the Registrar,
+    -- skipping office-only progress checkpoints. Other actions advance one step.
     SELECT * INTO v_next_step
     FROM workflow_steps
     WHERE workflow_id = v_document.workflow_template_id
       AND step_order > COALESCE(v_current_step.step_order, 0)
       AND (p_action <> 'endorse' OR assigned_role = 'college_dean')
+      AND (p_action <> 'approve' OR v_user_role <> 'college_dean' OR assigned_role = 'university_registrar')
     ORDER BY step_order
     LIMIT 1;
 
-    IF NOT FOUND AND p_action = 'endorse' THEN
+    IF NOT FOUND AND p_action IN ('endorse', 'approve') THEN
       SELECT * INTO v_next_step
       FROM workflow_steps
       WHERE workflow_id = v_document.workflow_template_id
@@ -427,7 +457,7 @@ BEGIN
     v_new_status,
     v_origin_department_id,
     CASE
-      WHEN p_action IN ('return', 'request_additional_info') THEN v_document.current_department_id
+      WHEN p_action IN ('return', 'request_additional_info', 'start_review') THEN v_document.current_department_id
       ELSE COALESCE(v_destination_department_id, v_next_step.assigned_department_id)
     END,
     v_acting_user_id,
@@ -436,7 +466,7 @@ BEGIN
   );
 
   -- Create notifications for next step assignees (only when advancing)
-  IF p_action NOT IN ('return', 'request_additional_info') AND v_next_step.assigned_role IS NOT NULL THEN
+  IF p_action NOT IN ('return', 'request_additional_info', 'start_review') AND v_next_step.assigned_role IS NOT NULL THEN
     INSERT INTO notifications (user_id, document_id, title, message)
     SELECT p.id, p_document_id,
       'New Document Assigned',

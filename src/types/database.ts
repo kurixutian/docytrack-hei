@@ -679,7 +679,7 @@ export interface Database {
       user_role: "student" | "department_chair" | "college_dean" | "university_registrar" | "system_admin";
       document_status: "submitted" | "received" | "under_review" | "endorsed" | "forwarded" | "returned" | "additional_info_requested" | "approved" | "rejected" | "released" | "archived";
       document_action: "submit" | "receive" | "start_review" | "endorse" | "forward" | "return" | "request_additional_info" | "approve" | "reject" | "release" | "archive";
-      attachment_category: "submission" | "resubmission" | "release";
+      attachment_category: "submission" | "resubmission" | "review" | "release";
     };
     CompositeTypes: {
       [_ in never]: never;

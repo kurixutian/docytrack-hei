@@ -3,7 +3,7 @@ export const MAX_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_UPLOAD = 5;
 export const ACCEPTED_ATTACHMENT_EXTENSIONS = ".pdf,.png,.jpg,.jpeg,.doc,.docx";
 
-export type AttachmentCategory = "submission" | "resubmission" | "release";
+export type AttachmentCategory = "submission" | "resubmission" | "review" | "release";
 
 export interface DocumentAttachmentRow {
   id: string;

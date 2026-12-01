@@ -42,6 +42,8 @@ function getCategoryMeta(category: AttachmentCategory): {
       return { label: "Released Document", variant: "success" };
     case "resubmission":
       return { label: "Resubmission", variant: "warning" };
+    case "review":
+      return { label: "Office Reviewed Copy", variant: "outline" };
     case "submission":
     default:
       return { label: "Initial Submission", variant: "secondary" };
