@@ -41,6 +41,7 @@ interface Document {
   current_handler_id: string | null;
   workflow_template_id: string;
   current_step_id: string | null;
+  current_step?: { assigned_role: string; assigned_department_id: string | null } | null;
   submitted_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -65,7 +66,7 @@ export default function DepartmentInboxPage() {
 
   useEffect(() => {
     fetchDocuments();
-  }, [profile]);
+  }, [profile, activeTab]);
 
   const fetchDocuments = async () => {
     if (!profile?.department_id) return;
@@ -74,7 +75,8 @@ export default function DepartmentInboxPage() {
       .from("documents")
       .select(`
         *,
-        document_types ( type_name )
+        document_types ( type_name ),
+        current_step:workflow_steps!documents_current_step_id_fkey ( assigned_role, assigned_department_id )
       `)
       .eq("current_department_id", profile.department_id)
       .order("updated_at", { ascending: false });
@@ -85,7 +87,10 @@ export default function DepartmentInboxPage() {
 
     const { data, error } = await query;
     if (!error && data) {
-      setDocuments(data as Document[]);
+      setDocuments((data as Document[]).filter((doc) =>
+        doc.current_step?.assigned_role === "department_chair" &&
+        (!doc.current_step.assigned_department_id || doc.current_step.assigned_department_id === profile.department_id)
+      ));
     }
     setLoading(false);
   };

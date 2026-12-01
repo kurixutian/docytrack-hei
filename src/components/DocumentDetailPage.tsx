@@ -201,6 +201,7 @@ export function DocumentDetailPage() {
 
   const getAllowedActions = () => {
     const currentStep = getCurrentStep();
+    if (profile?.role !== "system_admin" && currentStep?.assigned_role && currentStep.assigned_role !== profile?.role) return [];
     if (!currentStep?.allowed_actions) return roleActions[profile?.role || ""] || [];
     return normalizeAllowedActions(currentStep.allowed_actions);
   };

@@ -281,6 +281,9 @@ class LocalQueryBuilder {
       if (item.current_handler_id) {
         item.current_handler = db.profiles.find((p) => p.id === item.current_handler_id) || null;
       }
+      if (item.current_step_id) {
+        item.current_step = db.workflow_steps.find((step) => step.id === item.current_step_id) || null;
+      }
     } else if (table === "document_logs") {
       if (item.handled_by) {
         item.handled_by_profile = db.profiles.find((p) => p.id === item.handled_by) || null;
@@ -584,6 +587,14 @@ export function createLocalClient() {
           .sort((a, b) => a.step_order - b.step_order);
 
         const currentStep = steps.find((s) => s.id === doc.current_step_id);
+        const actingProfile = db.profiles.find((profile) => profile.id === effectiveUserId);
+        if (
+          actingProfile?.role !== "system_admin" &&
+          currentStep?.assigned_role &&
+          currentStep.assigned_role !== actingProfile?.role
+        ) {
+          return { data: null, error: { message: "This document is assigned to another office" } };
+        }
 
         // Validate allowed actions when currentStep.allowed_actions is set
         if (currentStep?.allowed_actions != null) {

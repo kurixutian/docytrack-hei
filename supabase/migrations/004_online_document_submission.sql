@@ -295,6 +295,10 @@ BEGIN
     RAISE EXCEPTION 'Unauthorized: Cannot access this document';
   END IF;
 
+  IF v_user_role IS DISTINCT FROM 'system_admin' AND v_current_step.assigned_role IS DISTINCT FROM v_user_role THEN
+    RAISE EXCEPTION 'This document is assigned to another office';
+  END IF;
+
   -- Check if action is allowed for current step (supports both JSON array and JSON object map)
   IF v_current_step.allowed_actions IS NOT NULL THEN
     v_allowed_actions := v_current_step.allowed_actions;

@@ -131,6 +131,14 @@ export default function NewRequestPage() {
     fetchCourses();
   }, []);
 
+  // Route academic requests to the student's own department unless they
+  // explicitly choose another department in the request form.
+  useEffect(() => {
+    if (profile?.department_id && !form.getValues("department_id")) {
+      form.setValue("department_id", profile.department_id, { shouldValidate: true });
+    }
+  }, [profile?.department_id, form]);
+
   const fetchDocumentTypes = async () => {
     const supabase = createClient();
     const { data, error } = await supabase
