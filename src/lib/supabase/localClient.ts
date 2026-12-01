@@ -70,6 +70,10 @@ function getLocalDB(): MockDB {
       for (const step of parsed.workflow_steps) {
         const stepName = String(step.step_name || "").toLowerCase();
         const originalActions = normalizeAllowedActions(step.allowed_actions);
+        if (step.assigned_role === "department_chair" && step.assigned_department_id !== null) {
+          step.assigned_department_id = null;
+          updated = true;
+        }
         if (step.assigned_role === "department_chair" && stepName === "received by department") {
           const actions = originalActions.filter((action) => action !== "start_review");
           if (actions.length !== originalActions.length) {
@@ -125,8 +129,17 @@ function getLocalDB(): MockDB {
     // previous routing behavior so the Dean can continue the review.
     if (Array.isArray(parsed.documents) && Array.isArray(parsed.workflow_steps)) {
       for (const doc of parsed.documents) {
-        if (doc.current_status !== "endorsed" || !doc.current_step_id) continue;
         const currentStep = parsed.workflow_steps.find((step: any) => step.id === doc.current_step_id);
+        if (
+          currentStep?.assigned_role === "department_chair" &&
+          doc.department_id &&
+          doc.current_department_id !== doc.department_id
+        ) {
+          doc.current_department_id = doc.department_id;
+          updated = true;
+        }
+
+        if (doc.current_status !== "endorsed" || !doc.current_step_id) continue;
         if (
           !currentStep ||
           currentStep.assigned_role !== "department_chair" ||

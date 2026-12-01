@@ -68,8 +68,11 @@ export default function DeanDocumentsPage() {
 
   useEffect(() => {
     fetchDocuments();
+  }, [profile?.id, profile?.college, activeTab, deptFilter]);
+
+  useEffect(() => {
     fetchDepartments();
-  }, [activeTab]);
+  }, [profile?.college]);
 
   const fetchDocuments = async () => {
     if (!profile?.college) return;

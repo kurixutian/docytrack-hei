@@ -66,7 +66,7 @@ export default function DepartmentInboxPage() {
 
   useEffect(() => {
     fetchDocuments();
-  }, [profile, activeTab]);
+  }, [profile?.id, profile?.department_id, activeTab]);
 
   const fetchDocuments = async () => {
     if (!profile?.department_id) return;

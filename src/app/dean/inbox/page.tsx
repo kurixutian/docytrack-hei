@@ -64,7 +64,7 @@ export default function DeanInboxPage() {
 
   useEffect(() => {
     fetchDocuments();
-  }, [profile, activeTab]);
+  }, [profile?.id, profile?.college, activeTab]);
 
   const fetchDocuments = async () => {
     if (!profile?.college) return;

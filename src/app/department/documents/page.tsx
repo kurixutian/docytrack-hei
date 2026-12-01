@@ -71,8 +71,11 @@ export default function DepartmentDocumentsPage() {
 
   useEffect(() => {
     fetchDocuments();
+  }, [profile?.id, profile?.department_id, activeTab, docTypeFilter]);
+
+  useEffect(() => {
     fetchDocTypes();
-  }, [activeTab]);
+  }, []);
 
   const fetchDocuments = async () => {
     if (!profile?.department_id) return;

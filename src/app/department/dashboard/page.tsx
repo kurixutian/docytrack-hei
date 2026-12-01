@@ -72,7 +72,7 @@ export default function DepartmentDashboard() {
   useEffect(() => {
     fetchDocuments();
     fetchStats();
-  }, [profile]);
+  }, [profile?.id, profile?.department_id]);
 
   const fetchDocuments = async () => {
     if (!profile?.department_id) return;
