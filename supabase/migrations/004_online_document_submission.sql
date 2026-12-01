@@ -376,13 +376,24 @@ BEGIN
     v_target_step_id := v_document.current_step_id;
     v_target_department_id := v_document.current_department_id;
   ELSE
-    -- Advance to next step
+    -- Endorse directly to the next Dean step, skipping Chair-only endorsement
+    -- checkpoints. Other actions advance to the immediate next step.
     SELECT * INTO v_next_step
     FROM workflow_steps
     WHERE workflow_id = v_document.workflow_template_id
       AND step_order > COALESCE(v_current_step.step_order, 0)
+      AND (p_action <> 'endorse' OR assigned_role = 'college_dean')
     ORDER BY step_order
     LIMIT 1;
+
+    IF NOT FOUND AND p_action = 'endorse' THEN
+      SELECT * INTO v_next_step
+      FROM workflow_steps
+      WHERE workflow_id = v_document.workflow_template_id
+        AND step_order > COALESCE(v_current_step.step_order, 0)
+      ORDER BY step_order
+      LIMIT 1;
+    END IF;
 
     v_target_step_id := v_next_step.id;
     v_target_department_id := COALESCE(v_destination_department_id, v_next_step.assigned_department_id, v_document.current_department_id);

@@ -87,6 +87,27 @@ function getLocalDB(): MockDB {
       }
     }
 
+    // Repair local requests left on a Chair-only endorsement checkpoint by the
+    // previous routing behavior so the Dean can continue the review.
+    if (Array.isArray(parsed.documents) && Array.isArray(parsed.workflow_steps)) {
+      for (const doc of parsed.documents) {
+        if (doc.current_status !== "endorsed" || !doc.current_step_id) continue;
+        const currentStep = parsed.workflow_steps.find((step: any) => step.id === doc.current_step_id);
+        if (
+          !currentStep ||
+          currentStep.assigned_role !== "department_chair" ||
+          !String(currentStep.step_name || "").toLowerCase().includes("endorsed")
+        ) continue;
+        const deanStep = parsed.workflow_steps
+          .filter((step: any) => step.workflow_id === doc.workflow_template_id && step.step_order > currentStep.step_order && step.assigned_role === "college_dean")
+          .sort((a: any, b: any) => a.step_order - b.step_order)[0];
+        if (deanStep) {
+          doc.current_step_id = deanStep.id;
+          updated = true;
+        }
+      }
+    }
+
     // Migrate the old demo student ID to the 00-0000 format
     for (const row of [...(parsed.profiles || []), ...(parsed.documents || [])]) {
       if (row.student_id === "2021-00123") {
@@ -618,7 +639,11 @@ export function createLocalClient() {
 
         const isHoldOrReturn = p_action === "return" || p_action === "request_additional_info";
         const currentOrder = currentStep?.step_order || 0;
-        const nextStep = isHoldOrReturn ? null : steps.find((s) => s.step_order > currentOrder) || null;
+        const nextStep = isHoldOrReturn
+          ? null
+          : p_action === "endorse"
+            ? steps.find((s) => s.step_order > currentOrder && s.assigned_role === "college_dean") || steps.find((s) => s.step_order > currentOrder) || null
+            : steps.find((s) => s.step_order > currentOrder) || null;
 
         const prevStatus = doc.current_status;
         const originDeptId = doc.current_department_id;
