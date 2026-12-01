@@ -13,7 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
-import { formatDate, getStatusLabel, getStatusColor, generateTrackingNumber, generatePublicLookupToken, cn } from "@/lib/utils";
+import { generateTrackingNumber, generatePublicLookupToken } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { FileUploadField } from "@/components/FileUploadField";
 import {
@@ -34,7 +34,7 @@ import {
   User,
 } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 const submissionSchema = z.object({
@@ -113,7 +113,7 @@ export default function NewRequestPage() {
       student_name: profile?.full_name || "",
       student_email: profile?.email || "",
       college: profile?.college || "",
-      department_id: "",
+      department_id: profile?.department_id || "",
       program: profile?.program || "",
       year_level: profile?.year_level || 1,
       document_type_id: "",
@@ -122,6 +122,7 @@ export default function NewRequestPage() {
     },
   });
 
+  const selectedDepartmentId = useWatch({ control: form.control, name: "department_id" });
   const selectedDocTypeId = form.watch("document_type_id");
   const selectedDocType = documentTypes.find((t) => t.id === selectedDocTypeId);
 
@@ -131,13 +132,25 @@ export default function NewRequestPage() {
     fetchCourses();
   }, []);
 
-  // Route academic requests to the student's own department unless they
-  // explicitly choose another department in the request form.
+  // defaultValues only apply on the first render; populate disabled profile
+  // fields when auth finishes loading after the form mounted.
   useEffect(() => {
-    if (profile?.department_id && !form.getValues("department_id")) {
+    if (!profile?.id || !profile.student_id) return;
+    const current = form.getValues();
+    form.reset({
+      ...current,
+      student_id: current.student_id || profile.student_id,
+      student_name: current.student_name || profile.full_name || "",
+      student_email: current.student_email || profile.email || "",
+      college: current.college || profile.college || "",
+      department_id: current.department_id || profile.department_id || "",
+      program: current.program || profile.program || "",
+      year_level: current.student_id ? current.year_level : profile.year_level || 1,
+    });
+    if (!current.department_id && profile.department_id) {
       form.setValue("department_id", profile.department_id, { shouldValidate: true });
     }
-  }, [profile?.department_id, form]);
+  }, [profile?.id]);
 
   const fetchDocumentTypes = async () => {
     const supabase = createClient();
@@ -375,15 +388,9 @@ export default function NewRequestPage() {
     }
   };
 
-  const renderStatusBadge = (status: string) => (
-    <Badge className={cn(getStatusColor(status), "capitalize")}>
-      {getStatusLabel(status)}
-    </Badge>
-  );
-
   return (
     <DashboardLayout>
-      <div className="max-w-3xl mx-auto space-y-6">
+      <div className="mx-auto max-w-4xl space-y-6">
         {/* Header */}
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => router.back()}>
@@ -391,7 +398,7 @@ export default function NewRequestPage() {
           </Button>
           <div>
             <h1 className="text-2xl font-bold">New Academic Request</h1>
-            <p className="text-muted-foreground">Submit a new academic document request for processing</p>
+            <p className="text-muted-foreground">Complete the details below. Fields marked * are required.</p>
           </div>
         </div>
 
@@ -424,9 +431,9 @@ export default function NewRequestPage() {
         </AlertDialog>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="border-b bg-muted/20">
             <CardTitle>Request Details</CardTitle>
-            <CardDescription>Fill in the required information to submit your academic request.</CardDescription>
+            <CardDescription>Your request will be routed to the department you select.</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -477,11 +484,11 @@ export default function NewRequestPage() {
                     />
                   </div>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="space-y-2">
                     <Label htmlFor="department_id">Department *</Label>
                     <Select
-                      value={form.watch("department_id")}
+                      value={selectedDepartmentId}
                       onValueChange={(v) => {
                         form.setValue("department_id", v, { shouldValidate: true });
                         const deptCourses = courses.filter((c) => c.department_id === v);
@@ -510,7 +517,7 @@ export default function NewRequestPage() {
                   <div className="space-y-2">
                     <Label htmlFor="program">Program/Course *</Label>
                     {(() => {
-                      const selectedDeptId = form.watch("department_id");
+                      const selectedDeptId = selectedDepartmentId;
                       const availableCourses = selectedDeptId
                         ? courses.filter((c) => c.department_id === selectedDeptId)
                         : [];
@@ -797,36 +804,6 @@ export default function NewRequestPage() {
           </CardContent>
         </Card>
 
-        {/* Document Types Info */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Available Document Types</CardTitle>
-            <CardDescription>Select the appropriate document type for your request.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {documentTypes.map((type) => (
-                <div
-                  key={type.id}
-                  className="flex min-w-0 items-start gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
-                >
-                  <FileText className="h-5 w-5 shrink-0 text-primary mt-0.5" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium break-words">{type.type_name}</p>
-                      {type.requires_attachment && (
-                        <Badge variant="outline" className="text-[11px]">
-                          Form Required
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-sm text-muted-foreground break-words">{type.description}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
       </div>
     </DashboardLayout>
   );
