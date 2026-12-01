@@ -774,6 +774,19 @@ export function createLocalClient() {
           return { data: null, error: { message: "Start review before approving the document" } };
         }
 
+        if (["endorse", "approve", "forward"].includes(p_action)) {
+          const hasSignedPdf = (db.document_attachments || []).some((attachment) =>
+            attachment.document_id === doc.id &&
+            attachment.uploaded_by === effectiveUserId &&
+            attachment.category === "review" &&
+            attachment.mime_type === "application/pdf" &&
+            attachment.file_name.toLowerCase().endsWith(".pdf")
+          );
+          if (!hasSignedPdf) {
+            return { data: null, error: { message: "Upload your signed PDF as an Office Reviewed Copy before forwarding this document" } };
+          }
+        }
+
         const returnToStudent = p_action === "return" && currentStep?.assigned_role === "department_chair";
         const preserveStep = ["request_additional_info", "start_review", "reject", "archive"].includes(p_action) || returnToStudent;
         const currentOrder = currentStep?.step_order || 0;

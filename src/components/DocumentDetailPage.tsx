@@ -253,6 +253,15 @@ export function DocumentDetailPage() {
       alert("Remarks are required for this action");
       return;
     }
+    if (["endorse", "approve", "forward"].includes(action) && !attachments.some((attachment) =>
+      attachment.uploaded_by === profile.id &&
+      attachment.category === "review" &&
+      attachment.mime_type === "application/pdf" &&
+      attachment.file_name.toLowerCase().endsWith(".pdf")
+    )) {
+      alert("Upload your signed PDF as an Office Reviewed Copy before forwarding this document.");
+      return;
+    }
 
     setActionLoading(action);
     try {
@@ -470,7 +479,7 @@ export function DocumentDetailPage() {
           <CardHeader>
             <CardTitle>Request Files</CardTitle>
             <CardDescription>
-              The system does not add signatures to PDFs. Download the file, sign it in your PDF editor, then upload the signed copy here before forwarding. The original stays attached, and the next office can download the reviewed copy.
+              Download the original, sign it in your PDF editor, then upload the signed PDF here. Endorse, approve, and forward actions require your signed copy, which is highlighted for the next office. The original stays attached.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">

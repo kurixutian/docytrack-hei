@@ -43,7 +43,7 @@ function getCategoryMeta(category: AttachmentCategory): {
     case "resubmission":
       return { label: "Resubmission", variant: "warning" };
     case "review":
-      return { label: "Office Reviewed Copy", variant: "outline" };
+      return { label: "Office Reviewed Copy", variant: "success" };
     case "submission":
     default:
       return { label: "Initial Submission", variant: "secondary" };
@@ -91,6 +91,11 @@ export function AttachmentList({
     return categoryOrder[a.category] - categoryOrder[b.category] ||
       new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
   });
+  const latestOfficePdfId = orderedAttachments.find((att) =>
+    att.category === "review" &&
+    att.mime_type === "application/pdf" &&
+    att.file_name.toLowerCase().endsWith(".pdf")
+  )?.id;
 
   const handleOpenAttachment = async (att: DocumentAttachmentRow) => {
     setOpenError(null);
@@ -122,6 +127,7 @@ export function AttachmentList({
       <ul className="space-y-2.5" aria-label="Document attachments">
         {orderedAttachments.map((att) => {
           const isHighlightedRelease = highlightRelease && att.category === "release";
+          const isLatestOfficePdf = att.id === latestOfficePdfId;
           const categoryMeta = getCategoryMeta(att.category);
           const uploaderName = att.uploaded_by_profile?.full_name?.trim() || null;
           const roleLabel = getRoleLabel(
@@ -141,6 +147,8 @@ export function AttachmentList({
                 "flex min-w-0 flex-col gap-3 rounded-xl border p-3.5 sm:flex-row sm:items-center sm:justify-between",
                 isHighlightedRelease
                   ? "border-success/40 bg-success/10"
+                  : isLatestOfficePdf
+                    ? "border-success/40 bg-success/5"
                   : "border-border bg-card"
               )}
             >
@@ -150,6 +158,8 @@ export function AttachmentList({
                     "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
                     isHighlightedRelease
                       ? "bg-success/20 text-success"
+                      : isLatestOfficePdf
+                        ? "bg-success/15 text-success"
                       : "bg-primary/10 text-primary"
                   )}
                 >
@@ -185,7 +195,7 @@ export function AttachmentList({
 
               <Button
                 type="button"
-                variant={isHighlightedRelease ? "default" : "outline"}
+                variant={isHighlightedRelease || isLatestOfficePdf ? "default" : "outline"}
                 size="sm"
                 disabled={isOpening}
                 onClick={() => void handleOpenAttachment(att)}
