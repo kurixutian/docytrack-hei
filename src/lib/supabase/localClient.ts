@@ -130,7 +130,31 @@ function getLocalDB(): MockDB {
     if (Array.isArray(parsed.documents) && Array.isArray(parsed.workflow_steps)) {
       for (const doc of parsed.documents) {
         const currentStep = parsed.workflow_steps.find((step: any) => step.id === doc.current_step_id);
+        if (doc.current_status === "returned") {
+          if (["college_dean", "university_registrar"].includes(currentStep?.assigned_role)) {
+            const previousRole = currentStep.assigned_role === "university_registrar" ? "college_dean" : "department_chair";
+            const receivingStep = parsed.workflow_steps
+              .filter((step: any) =>
+                step.workflow_id === doc.workflow_template_id &&
+                step.step_order < currentStep.step_order &&
+                step.assigned_role === previousRole &&
+                normalizeAllowedActions(step.allowed_actions).includes("receive")
+              )
+              .sort((a: any, b: any) => b.step_order - a.step_order)[0];
+            if (receivingStep) {
+              doc.current_step_id = receivingStep.id;
+              doc.current_department_id = doc.department_id;
+              updated = true;
+            }
+          } else if (currentStep?.assigned_role === "department_chair" && doc.current_department_id !== null) {
+            // Legacy Chair returns are returns to the student, not to the Chair inbox.
+            doc.current_department_id = null;
+            updated = true;
+          }
+        }
+
         if (
+          doc.current_status !== "returned" &&
           currentStep?.assigned_role === "department_chair" &&
           doc.department_id &&
           doc.current_department_id !== doc.department_id
@@ -750,21 +774,32 @@ export function createLocalClient() {
           return { data: null, error: { message: "Start review before approving the document" } };
         }
 
-        const preserveStep = ["return", "request_additional_info", "start_review"].includes(p_action);
+        const returnToStudent = p_action === "return" && currentStep?.assigned_role === "department_chair";
+        const preserveStep = ["request_additional_info", "start_review", "reject", "archive"].includes(p_action) || returnToStudent;
         const currentOrder = currentStep?.step_order || 0;
-        const nextStep = preserveStep
-          ? null
+        let nextStep = preserveStep ? null : p_action === "return"
+          ? steps
+              .filter((step) => step.step_order < currentOrder && step.assigned_role === (currentStep?.assigned_role === "university_registrar" ? "college_dean" : "department_chair") && normalizeAllowedActions(step.allowed_actions).includes("receive"))
+              .sort((a, b) => b.step_order - a.step_order)[0] || null
           : p_action === "endorse"
             ? steps.find((s) => s.step_order > currentOrder && s.assigned_role === "college_dean") || steps.find((s) => s.step_order > currentOrder) || null
-            : p_action === "approve" && actingProfile?.role === "college_dean"
+            : (p_action === "approve" || p_action === "forward") && actingProfile?.role === "college_dean"
               ? steps.find((s) => s.step_order > currentOrder && s.assigned_role === "university_registrar") || steps.find((s) => s.step_order > currentOrder) || null
               : steps.find((s) => s.step_order > currentOrder) || null;
 
+        if (p_action === "return" && !returnToStudent && !nextStep) {
+          return { data: null, error: { message: "No previous office step is configured to receive this document" } };
+        }
+
         const prevStatus = doc.current_status;
         const originDeptId = doc.current_department_id;
-        const destinationDeptId = preserveStep
-          ? doc.current_department_id
-          : p_destination_department_id || nextStep?.assigned_department_id || originDeptId;
+        const destinationDeptId = returnToStudent
+          ? null
+          : p_action === "return"
+            ? doc.department_id
+            : preserveStep
+              ? doc.current_department_id
+              : p_destination_department_id || nextStep?.assigned_department_id || originDeptId;
 
         const resolvedPublicRemarks = ["return", "request_additional_info"].includes(p_action)
           ? publicTrimmed || internalTrimmed
@@ -817,6 +852,26 @@ export function createLocalClient() {
           });
         }
 
+        if (p_action === "return" && !returnToStudent && nextStep) {
+          const recipients = db.profiles.filter((p) =>
+            p.is_active &&
+            p.role === nextStep.assigned_role &&
+            (nextStep.assigned_role !== "department_chair" || p.department_id === destinationDeptId) &&
+            (nextStep.assigned_role !== "college_dean" || p.college === doc.college)
+          );
+          for (const recipient of recipients) {
+            db.notifications.push({
+              id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              user_id: recipient.id,
+              document_id: doc.id,
+              title: "Document Returned to Your Office",
+              message: `${doc.tracking_no} was returned to your office for further action.`,
+              is_read: false,
+              created_at: new Date().toISOString(),
+            });
+          }
+        }
+
         saveLocalDB(db);
         return { data: true, error: null };
       }
@@ -865,12 +920,21 @@ export function createLocalClient() {
           };
         }
 
+        if (doc.current_status === "returned" && doc.current_department_id !== null) {
+          return {
+            data: null,
+            error: { message: "This document was returned to the department and cannot be resubmitted by the student" },
+          };
+        }
+
         const currentStep = db.workflow_steps.find((s) => s.id === doc.current_step_id);
         const stepOrder = currentStep?.step_order ?? 1;
         const prevStatus = doc.current_status;
+        const previousDepartmentId = doc.current_department_id;
         const newStatus = stepOrder > 1 ? "under_review" : "submitted";
 
         doc.current_status = newStatus;
+        doc.current_department_id = doc.department_id;
         doc.updated_at = new Date().toISOString();
         doc.completed_at = null;
 
@@ -880,8 +944,8 @@ export function createLocalClient() {
           action_taken: "submit",
           previous_status: prevStatus,
           new_status: newStatus,
-          origin_department_id: doc.current_department_id,
-          destination_department_id: doc.current_department_id,
+          origin_department_id: previousDepartmentId,
+          destination_department_id: doc.department_id,
           handled_by: effectiveUserId,
           internal_remarks: `Student resubmitted response: ${cleanRemarks}`,
           public_remarks: cleanRemarks,

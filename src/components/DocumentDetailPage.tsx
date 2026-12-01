@@ -17,7 +17,6 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/supabase/client";
@@ -27,23 +26,13 @@ import { formatDate, formatDateTime, formatRelativeTime, getStatusLabel, getStat
 import Link from "next/link";
 import {
   FileText,
-  Clock,
   CheckCircle,
   XCircle,
-  ArrowRight,
-  User,
-  Mail,
-  Building2,
-  Calendar,
-  MapPin,
   Eye,
   Loader2,
   AlertTriangle,
-  ChevronRight,
   ArrowLeft,
   RotateCcw,
-  Send,
-  Archive,
 } from "lucide-react";
 
 interface Document {
@@ -69,7 +58,7 @@ interface Document {
   document_types?: { type_name: string };
   departments?: { department_name: string; department_code: string };
   current_department?: { department_name: string; department_code: string };
-  current_handler?: { full_name: string };
+  current_handler?: { full_name: string; role: string };
 }
 
 interface DocumentLog {
@@ -136,11 +125,12 @@ export function DocumentDetailPage() {
   const actionLabels: Record<string, string> = {
     ...baseActionLabels,
     ...(role === "college_dean" && { approve: "Approve & Forward to Registrar", forward: "Forward to Registrar" }),
+    ...(role === "department_chair" && { return: "Return to Student" }),
+    ...(role === "university_registrar" && { return: "Return to College Dean" }),
+    ...(role === "system_admin" && { return: "Return to Previous Office" }),
   };
-  const requiresRemarks = (action: string) =>
-    role === "university_registrar" ? action === "reject" : ["return", "reject"].includes(action);
-  const needsRemarksPanel = (action: string) =>
-    role === "university_registrar" ? action === "reject" : ["return", "reject", "request_additional_info"].includes(action);
+  const requiresRemarks = (action: string) => ["return", "reject", "request_additional_info"].includes(action);
+  const needsRemarksPanel = requiresRemarks;
   const [document, setDocument] = useState<Document | null>(null);
   const [logs, setLogs] = useState<DocumentLog[]>([]);
   const [workflowSteps, setWorkflowSteps] = useState<WorkflowStep[]>([]);
@@ -169,7 +159,7 @@ export function DocumentDetailPage() {
         document_types ( type_name ),
         departments ( department_name, department_code ),
         current_department:departments!documents_current_department_id_fkey ( department_name, department_code ),
-        current_handler:profiles!documents_current_handler_id_fkey ( full_name )
+        current_handler:profiles!documents_current_handler_id_fkey ( full_name, role )
       `)
       .eq("id", params.id)
       .single();
@@ -238,9 +228,15 @@ export function DocumentDetailPage() {
   const getAllowedActions = () => {
     const currentStep = getCurrentStep();
     if (profile?.role !== "system_admin" && currentStep?.assigned_role && currentStep.assigned_role !== profile?.role) return [];
+    if (["rejected", "archived", "additional_info_requested"].includes(document?.current_status || "")) return [];
     const actions = currentStep?.allowed_actions
       ? normalizeAllowedActions(currentStep.allowed_actions)
       : roleActions[profile?.role || ""] || [];
+    if (document?.current_status === "returned") {
+      if (!document.current_department_id) return [];
+      return actions.filter((action) => action === "receive");
+    }
+    if (document?.current_status === "released") return actions.filter((action) => action === "archive");
     return actions.filter((action) => {
       if (action === "start_review") return document?.current_status === "received";
       if (action === "endorse") return document?.current_status === "under_review";
@@ -366,8 +362,17 @@ export function DocumentDetailPage() {
 
   const allowedActions = getAllowedActions();
   const currentStep = getCurrentStep();
+  const returnDestination = !document.current_department_id
+      ? "Student"
+    : currentStep?.assigned_role === "department_chair"
+      ? "Department Chair"
+      : currentStep?.assigned_role === "college_dean"
+        ? "College Dean"
+        : "next office";
+  const waitingForStudent = document.current_status === "additional_info_requested" ||
+    (document.current_status === "returned" && !document.current_department_id);
   const canUploadReviewedFiles = Boolean(
-    profile && (
+    profile && !waitingForStudent && (
       profile.role === "system_admin" ||
       (currentStep?.assigned_role === profile.role &&
         (profile.role !== "department_chair" ||
@@ -494,7 +499,9 @@ export function DocumentDetailPage() {
           <CardHeader>
             <CardTitle>Current Processing Step</CardTitle>
             <CardDescription>
-              {currentStep?.step_name || "Unknown step"} • {currentStep?.assigned_role?.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()) || "Unknown role"}
+              {document.current_status === "returned"
+                ? `Returned to ${returnDestination}`
+                : `${currentStep?.step_name || "Unknown step"} • ${currentStep?.assigned_role?.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()) || "Unknown role"}`}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -504,7 +511,7 @@ export function DocumentDetailPage() {
                   "w-12 h-12 rounded-full border-2 flex items-center justify-center",
                   "bg-primary border-primary text-primary-foreground"
                 )}>
-                  <Loader2 className="h-6 w-6 animate-spin" />
+                  {document.current_status === "returned" ? <RotateCcw className="h-5 w-5" /> : document.current_status === "rejected" ? <XCircle className="h-5 w-5" /> : document.current_status === "archived" ? <CheckCircle className="h-5 w-5" /> : <Loader2 className="h-6 w-6 animate-spin" />}
                 </div>
                 <div>
                   <h4 className="font-medium">{currentStep?.step_name || "Unknown"}</h4>
@@ -520,45 +527,35 @@ export function DocumentDetailPage() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                {allowedActions.map((action) => (
-                  <AlertDialog key={action}>
-                    <AlertDialogTrigger asChild>
-                      <Button
-                        variant={["approve", "release", "endorse"].includes(action) ? "default" :
-                                 (action === "reject" || (role !== "university_registrar" && action === "return")) ? "destructive" : "outline"}
-                        disabled={actionLoading === action}
-                        onClick={() => setShowActionDialog(action)}
-                      >
-                        {actionLoading === action ? (
-                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                        ) : null}
-                        {actionLabels[action] || action}
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Confirm {actionLabels[action] || action}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Are you sure you want to {(actionLabels[action] || action).toLowerCase()} this document?
-                          {requiresRemarks(action) && " This action requires remarks."}
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                          onClick={() => handleAction(action)}
-                          disabled={requiresRemarks(action) && !actionRemarks.trim()}
-                        >
-                          {actionLabels[action] || action}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                ))}
+                {(() => {
+                  const primaryAction = allowedActions.find((action) =>
+                    ["receive", "start_review", "endorse", "forward", "approve", "release", "archive"].includes(action)
+                  );
+                  return allowedActions.map((action) => (
+                    <Button
+                      key={action}
+                      type="button"
+                      variant={action === primaryAction ? "default" : "outline"}
+                      className={cn(
+                        "min-h-10",
+                        action === "reject" && "border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      )}
+                      disabled={actionLoading === action}
+                      onClick={() => {
+                        setActionRemarks("");
+                        setPublicRemarks("");
+                        setShowActionDialog(showActionDialog === action ? null : action);
+                      }}
+                    >
+                      {actionLoading === action ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                      {actionLabels[action] || action}
+                    </Button>
+                  ));
+                })()}
               </div>
             </div>
 
-            {/* Remarks Input for Return/Reject */}
+            {/* Confirm the selected action and collect required remarks. */}
             {showActionDialog && needsRemarksPanel(showActionDialog) && (
               <div className="mt-4 space-y-4 border-t pt-4">
                 <div className="space-y-2">
@@ -581,8 +578,8 @@ export function DocumentDetailPage() {
                     rows={2}
                   />
                 </div>
-                <div className="flex gap-2">
-                  <Button variant="default" onClick={() => handleAction(showActionDialog!)} disabled={requiresRemarks(showActionDialog!) && !actionRemarks.trim()}>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={() => handleAction(showActionDialog!)} disabled={actionLoading === showActionDialog || (requiresRemarks(showActionDialog!) && !actionRemarks.trim())}>
                     Confirm {actionLabels[showActionDialog] || showActionDialog}
                   </Button>
                   <Button variant="outline" onClick={() => { setShowActionDialog(null); setActionRemarks(""); setPublicRemarks(""); }}>
@@ -598,11 +595,10 @@ export function DocumentDetailPage() {
                 <p className="text-sm text-muted-foreground">
                   Confirm {actionLabels[showActionDialog]?.toLowerCase()} this document?
                 </p>
-                <div className="flex gap-2">
-                  <Button variant={["approve", "release", "endorse"].includes(showActionDialog!) ? "default" : "outline"}
-                    onClick={() => handleAction(showActionDialog!)} disabled={actionLoading === showActionDialog}>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={() => handleAction(showActionDialog!)} disabled={actionLoading === showActionDialog}>
                     {actionLoading === showActionDialog ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                    Confirm
+                    Confirm {actionLabels[showActionDialog] || showActionDialog}
                   </Button>
                   <Button variant="outline" onClick={() => setShowActionDialog(null)}>Cancel</Button>
                 </div>
@@ -632,7 +628,7 @@ export function DocumentDetailPage() {
                       isCurrent ? "bg-primary border-primary text-primary-foreground ring-4 ring-primary/20" :
                       "bg-background border-muted text-muted-foreground"
                     )}>
-                      {isCompleted ? <CheckCircle className="h-5 w-5" /> : isCurrent ? <Loader2 className="h-5 w-5 animate-spin" /> : <span className="text-sm font-bold">{index + 1}</span>}
+                      {isCompleted ? <CheckCircle className="h-5 w-5" /> : isCurrent && document.current_status === "returned" ? <RotateCcw className="h-4 w-4" /> : isCurrent && document.current_status === "rejected" ? <XCircle className="h-5 w-5" /> : isCurrent && document.current_status === "archived" ? <CheckCircle className="h-5 w-5" /> : isCurrent ? <Loader2 className="h-5 w-5 animate-spin" /> : <span className="text-sm font-bold">{index + 1}</span>}
                     </div>
                     <div className="flex-1 min-w-0 pt-1">
                       <div className="flex items-center justify-between">
@@ -650,6 +646,9 @@ export function DocumentDetailPage() {
                       </p>
                       {isCurrent && log && (
                         <p className="text-sm text-primary mt-1">Current action: {log.action_taken.replace('_', ' ')}</p>
+                      )}
+                      {isCurrent && document.current_status === "returned" && (
+                        <p className="text-sm font-medium text-warning mt-1">Returned to {returnDestination}</p>
                       )}
                       {log?.public_remarks && (
                         <p className="text-sm text-muted-foreground mt-1 italic">"{log.public_remarks}"</p>
