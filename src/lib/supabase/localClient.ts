@@ -87,6 +87,23 @@ function getLocalDB(): MockDB {
       }
     }
 
+    // Repair documents advanced by the old receive behavior. The receive action
+    // records custody but keeps the document at the same reviewer step.
+    if (Array.isArray(parsed.documents) && Array.isArray(parsed.workflow_steps)) {
+      for (const doc of parsed.documents) {
+        if (doc.current_status !== "received" || !doc.current_step_id) continue;
+        const currentStep = parsed.workflow_steps.find((step: any) => step.id === doc.current_step_id);
+        if (!currentStep) continue;
+        const previousStep = parsed.workflow_steps.find(
+          (step: any) => step.workflow_id === doc.workflow_template_id && step.step_order === currentStep.step_order - 1
+        );
+        if (previousStep && (previousStep.allowed_actions == null || normalizeAllowedActions(previousStep.allowed_actions).includes("receive"))) {
+          doc.current_step_id = previousStep.id;
+          updated = true;
+        }
+      }
+    }
+
     // Migrate the old demo student ID to the 00-0000 format
     for (const row of [...(parsed.profiles || []), ...(parsed.documents || [])]) {
       if (row.student_id === "2021-00123") {
@@ -280,6 +297,9 @@ class LocalQueryBuilder {
       }
       if (item.current_handler_id) {
         item.current_handler = db.profiles.find((p) => p.id === item.current_handler_id) || null;
+      }
+      if (item.current_step_id) {
+        item.current_step = db.workflow_steps.find((step) => step.id === item.current_step_id) || null;
       }
     } else if (table === "document_logs") {
       if (item.handled_by) {
@@ -585,6 +605,11 @@ export function createLocalClient() {
 
         const currentStep = steps.find((s) => s.id === doc.current_step_id);
 
+        const actingProfile = db.profiles.find((profile) => profile.id === effectiveUserId);
+        if (actingProfile?.role !== "system_admin" && currentStep?.assigned_role && currentStep.assigned_role !== actingProfile?.role) {
+          return { data: null, error: { message: "This document is assigned to another office" } };
+        }
+
         // Validate allowed actions when currentStep.allowed_actions is set
         if (currentStep?.allowed_actions != null) {
           const allowedActions = normalizeAllowedActions(currentStep.allowed_actions);
@@ -605,7 +630,10 @@ export function createLocalClient() {
           return { data: null, error: { message: "Remarks are required for this action" } };
         }
 
-        const isHoldOrReturn = p_action === "return" || p_action === "request_additional_info";
+        // Receiving records that the office has taken custody of the document.
+        // Keep it on the same step so the reviewer can then start review or take
+        // another action configured for that step.
+        const isHoldOrReturn = ["receive", "return", "request_additional_info"].includes(p_action);
         const currentOrder = currentStep?.step_order || 0;
         const nextStep = isHoldOrReturn ? null : steps.find((s) => s.step_order > currentOrder) || null;
 
@@ -621,7 +649,8 @@ export function createLocalClient() {
 
         const resolvedInternalRemarks = internalTrimmed || publicTrimmed || `Document ${newStatus}`;
 
-        // Update document (preserve current_step_id and current_department_id on return / request_additional_info)
+        // Receiving, returning, and requesting information preserve the current
+        // step; other workflow actions advance to the next step.
         doc.current_status = newStatus;
         if (!isHoldOrReturn && nextStep) {
           doc.current_step_id = nextStep.id;

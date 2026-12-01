@@ -295,6 +295,10 @@ BEGIN
     RAISE EXCEPTION 'Unauthorized: Cannot access this document';
   END IF;
 
+  IF v_user_role <> 'system_admin' AND v_current_step.assigned_role IS DISTINCT FROM v_user_role THEN
+    RAISE EXCEPTION 'This document is assigned to another office';
+  END IF;
+
   -- Check if action is allowed for current step (supports both JSON array and JSON object map)
   IF v_current_step.allowed_actions IS NOT NULL THEN
     v_allowed_actions := v_current_step.allowed_actions;
@@ -367,8 +371,9 @@ BEGIN
 
   v_origin_department_id := v_document.current_department_id;
 
-  IF p_action IN ('return', 'request_additional_info') THEN
-    -- Preserve current workflow step and department so student resubmission resumes at the same reviewer
+  IF p_action IN ('receive', 'return', 'request_additional_info') THEN
+    -- Receiving records custody without skipping the actions available to the current reviewer.
+    -- Return and additional-info requests also preserve the current reviewer for resubmission.
     v_target_step_id := v_document.current_step_id;
     v_target_department_id := v_document.current_department_id;
   ELSE
@@ -412,7 +417,7 @@ BEGIN
     v_new_status,
     v_origin_department_id,
     CASE
-      WHEN p_action IN ('return', 'request_additional_info') THEN v_document.current_department_id
+      WHEN p_action IN ('receive', 'return', 'request_additional_info') THEN v_document.current_department_id
       ELSE COALESCE(v_destination_department_id, v_next_step.assigned_department_id)
     END,
     v_acting_user_id,
@@ -421,7 +426,7 @@ BEGIN
   );
 
   -- Create notifications for next step assignees (only when advancing)
-  IF p_action NOT IN ('return', 'request_additional_info') AND v_next_step.assigned_role IS NOT NULL THEN
+  IF p_action NOT IN ('receive', 'return', 'request_additional_info') AND v_next_step.assigned_role IS NOT NULL THEN
     INSERT INTO notifications (user_id, document_id, title, message)
     SELECT p.id, p_document_id,
       'New Document Assigned',
