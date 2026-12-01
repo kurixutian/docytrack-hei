@@ -40,7 +40,6 @@ interface Document {
   current_handler_id: string | null;
   workflow_template_id: string;
   current_step_id: string | null;
-  current_step?: { assigned_role: string; assigned_department_id: string | null } | null;
   submitted_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -73,8 +72,7 @@ export default function DeanInboxPage() {
       .from("documents")
       .select(`
         *,
-        document_types ( type_name ),
-        current_step:workflow_steps!documents_current_step_id_fkey ( assigned_role, assigned_department_id )
+        document_types ( type_name )
       `)
       .eq("college", profile.college)
       .order("updated_at", { ascending: false });
@@ -85,7 +83,7 @@ export default function DeanInboxPage() {
 
     const { data, error } = await query;
     if (!error && data) {
-      setDocuments((data as Document[]).filter((doc) => doc.current_step?.assigned_role === "college_dean"));
+      setDocuments(data as Document[]);
     }
     setLoading(false);
   };
